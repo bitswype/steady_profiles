@@ -33,8 +33,14 @@ profiles/*.json            one profile per file, filename is the id
 schema/v1/profile.schema.json
 schema/SCHEMA.md           versioning rules, quirk vocabulary
 tools/validate.py          stdlib-only validator, same checks as CI
-packets/                   optional redacted golden packets per profile
+packets/<id>/evidence.json evidence bundle, hash-bound to the profile (see EVIDENCE.md)
 ```
+
+## Evidence
+
+Every profile carries logs behind its JSON: golden packets, feature and range
+reads, calibration answers, control transcripts, hash-bound in provenance.
+CI replays the packets. See EVIDENCE.md, including the privacy scrub list.
 
 ## Contributing
 

@@ -17,6 +17,9 @@ anything is sent.
    `python3 tools/validate.py --write-index`.
 4. Open a pull request from your fork.
 
+Evidence is required: `packets/<id>/evidence.json`, hash in provenance,
+raw packets CI can replay. See EVIDENCE.md.
+
 ## Hard rules (CI enforces these)
 
 - Model, never unit. No serial numbers, no UUIDs, no rider names unless a

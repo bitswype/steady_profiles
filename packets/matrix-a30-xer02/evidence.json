@@ -1,0 +1,121 @@
+{
+  "evidenceVersion": 1,
+  "profileId": "matrix-a30-xer02",
+  "method": "manual",
+  "app": {
+    "name": "MatrixProbe",
+    "version": "probe, 2026-12-25"
+  },
+  "machineReported": {
+    "manufacturer": "Matrix",
+    "modelNumber": "GUI",
+    "hardwareRevision": "P 1.0",
+    "softwareRevision": "1.9.0.30"
+  },
+  "reads": {
+    "featureBits": {
+      "machine": "0x00007FD5",
+      "target": "0x00000006",
+      "note": "Reports average speed, distance, elevation, step and stride count, resistance, energy, heart rate, METs, elapsed and remaining time, power. Accepts inclination and resistance targets only."
+    },
+    "resistanceRange": {
+      "min": 1,
+      "max": 20,
+      "step": 1,
+      "unit": "whole levels"
+    },
+    "inclineRange": {
+      "rawMin": 0,
+      "rawMax": 1000,
+      "rawStep": 50
+    },
+    "speedRange": {
+      "note": "All zeros. Vestigial."
+    }
+  },
+  "dataPackets": [],
+  "decodedExamples": [
+    {
+      "tSeconds": 89,
+      "flags": "0x7FBE",
+      "packetBytes": 37,
+      "values": {
+        "speedKmh": 5.64,
+        "distanceM": 127,
+        "stepsPerMin": 86,
+        "resistance": 1,
+        "watts": 31,
+        "avgWatts": 37,
+        "energyKcal": 15,
+        "mets": 2.1,
+        "elapsedS": 89,
+        "remainingS": 1711
+      },
+      "note": "Decoded values recorded in project notes. The full raw packet hex was not preserved, so none is claimed here. Future submissions must include raw packets."
+    }
+  ],
+  "calibrationAnswers": [
+    {
+      "question": "Console display for incline raw 550",
+      "answer": "55 percent"
+    },
+    {
+      "question": "Elapsed plus remaining on a 30 minute manual workout",
+      "answer": "1800 seconds exactly"
+    },
+    {
+      "question": "Incline fields in FTMS data through console and app changes",
+      "answer": "Stayed zero"
+    }
+  ],
+  "controlTests": [
+    {
+      "tSeconds": 0,
+      "action": "requestControl",
+      "sent": "00",
+      "response": "80 00 01",
+      "result": "success"
+    },
+    {
+      "tSeconds": 1,
+      "action": "startResume",
+      "sent": "07",
+      "result": "success"
+    },
+    {
+      "tSeconds": 2,
+      "action": "resistance",
+      "target": 4,
+      "sent": "04 28 00",
+      "response": "80 04 01",
+      "status": "07 28",
+      "observed": "Next 1 Hz packet at resistance 4, power rose about 33 to 44 W"
+    },
+    {
+      "tSeconds": 3,
+      "action": "resistance",
+      "target": 8,
+      "sent": "04 50 00",
+      "status": "07 50",
+      "observed": "Next packet resistance 8, 67 W. No ramp, jumps to target"
+    },
+    {
+      "tSeconds": 4,
+      "action": "incline",
+      "targetPercentTravel": 5,
+      "sent": "03 32 00",
+      "response": "80 03 01",
+      "status": "06 32 00",
+      "observed": "Machine physically moved"
+    },
+    {
+      "tSeconds": 5,
+      "action": "incline",
+      "targetPercentTravel": 55,
+      "sent": "03 26 02",
+      "status": "06 26 02",
+      "observed": "Console showed 55 percent, machine moved"
+    }
+  ],
+  "notes": "Timestamps are relative seconds, ordering only where exact spacing was not recorded. Heart rate through FTMS seen 97 rising to 121 from grips, then 0. Power at about 82 spm: resistance 2 = 34 W, 4 = 46 W, 8 = 70 W."
+}

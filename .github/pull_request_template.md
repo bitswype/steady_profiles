@@ -13,4 +13,4 @@ Model and console (never a serial number):
 - [ ] One profile, one file, filename matches id
 - [ ] `python3 tools/validate.py` passes
 - [ ] No serials, UUIDs, URLs, or rider data anywhere
-- [ ] Golden packets included or explained away
+- [ ] Evidence bundle included, hash bound, raw packets replay clean

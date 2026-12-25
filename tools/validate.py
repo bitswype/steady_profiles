@@ -4,7 +4,7 @@
 Profiles are data, never code: closed vocabulary, standard opcodes,
 sane ranges, short text, no serials, no URLs, no rider data.
 """
-import json, re, sys
+import hashlib, json, re, sys, struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +84,7 @@ def validate(path):
     # Privacy: every string in the file, no exceptions.
     for spath, s in walk_strings(p):
         if URL_RE.search(s): err(f, f"{spath} contains a URL")
+        if spath.endswith("evidenceSha256"): continue
         for rx in SERIAL_RES:
             m = rx.search(s)
             if m: err(f, f"{spath} looks like a serial or UUID: {m.group(0)!r}. Model, never unit."); break
@@ -143,6 +144,101 @@ def validate(path):
             err(f, "provenance.date must be YYYY-MM-DD")
     return p
 
+def decode_cross_trainer(b, quirks):
+    """FTMS 0x2ACE decode under a profile's quirks. Returns dict or raises."""
+    types = {q.get("type") for q in quirks if isinstance(q, dict)}
+    scales = {q["field"]: q["scale"] for q in quirks if q.get("type")=="fieldScale" and "field" in q}
+    if len(b) < 2: raise ValueError("packet too short")
+    flags = struct.unpack_from("<H", b, 0)[0]; pos = 2
+    if "extraByteAfterFlags" in types and len(b) > 2 and b[2] == 0: pos += 1
+    out = {}
+    def take(fmt):
+        nonlocal pos
+        n = struct.calcsize(fmt)
+        if pos + n > len(b): raise ValueError("packet truncated")
+        v = struct.unpack_from(fmt, b, pos)[0]; pos += n; return v
+    has = lambda bit: bool(flags & (1 << bit))
+    if not has(0): out["speedKmh"] = take("<H")/100
+    if has(1): out["avgSpeedKmh"] = take("<H")/100
+    if has(2): out["distanceM"] = int.from_bytes(b[pos:pos+3],"little"); pos += 3
+    if has(3): out["stepsPerMin"] = take("<H") * scales.get("stepsPerMin", 0.1)
+    if has(4): out["avgStepsPerMin"] = take("<H") * scales.get("avgStepsPerMin", 0.1)
+    if has(5): out["strideCount"] = take("<H") * scales.get("strideCount", 1)
+    if has(6): take("<h"); take("<h")
+    if has(7): out["inclinePct"] = take("<h")/10; take("<h")
+    if has(8): out["resistance"] = take("<h")/10
+    if has(9): out["watts"] = take("<h")
+    if has(10): out["avgWatts"] = take("<h")
+    if has(11): out["energyKcal"] = take("<H"); take("<H"); take("<B")
+    if has(12):
+        hr = take("<B"); out["heartRateBpm"] = None if hr == 0 else hr
+    if has(13): out["mets"] = take("<B")/10
+    if has(14): out["elapsedS"] = take("<H")
+    if has(15) or ("unflaggedTrailingField" in types and len(b)-pos >= 2):
+        out["remainingS"] = take("<H")
+    return out
+
+SANITY = {"heartRateBpm":(30,230),"stepsPerMin":(0,240),"watts":(0,1500),
+          "speedKmh":(0,40),"resistance":(0,100),"mets":(0,30)}
+
+def validate_evidence(p):
+    f = p["id"] + " evidence"
+    pr = p.get("provenance", {})
+    if pr.get("method") not in {"auto","calibrated","manual"}:
+        err(f, "provenance.method must be auto, calibrated, or manual")
+    rel = pr.get("evidence")
+    if not rel: err(f, "evidence is required: JSON claims need logs behind them"); return
+    path = ROOT / rel
+    if not str(path.resolve()).startswith(str((ROOT/"packets").resolve())) or not path.exists():
+        err(f, f"evidence file missing or outside packets/: {rel}"); return
+    raw = path.read_bytes()
+    if len(raw) > 262144: err(f, "evidence over 256 KB")
+    if hashlib.sha256(raw).hexdigest() != pr.get("evidenceSha256"):
+        err(f, "evidenceSha256 does not match the evidence file. Profile and evidence are bound; regenerate both.")
+    try: ev = json.loads(raw)
+    except Exception as e: err(f, f"invalid evidence JSON: {e}"); return
+    if ev.get("profileId") != p["id"]: err(f, "evidence profileId mismatch")
+    if ev.get("evidenceVersion") not in {1}: err(f, "unknown evidenceVersion")
+    for spath, s in walk_strings(ev):
+        if URL_RE.search(s): err(f, f"{spath} contains a URL")
+        for rx in SERIAL_RES:
+            m = rx.search(s)
+            if m and "Sha256" not in spath:
+                err(f, f"{spath} looks like a serial or UUID: {m.group(0)!r}"); break
+    def keys(x):
+        if isinstance(x,dict):
+            for k,v in x.items(): yield k; yield from keys(v)
+        elif isinstance(x,list):
+            for v in x: yield from keys(v)
+    for key in {"serial","serialNumber","uuid","peripheralUUID","location","weightKg","ageYears","riderName"} & set(keys(ev)):
+        err(f, f"forbidden evidence field {key}")
+    packets = ev.get("dataPackets", [])
+    for i, pk in enumerate(packets):
+        t = pk.get("tSeconds")
+        if not isinstance(t,(int,float)) or t < 0 or t > 86400:
+            err(f, f"dataPackets[{i}].tSeconds must be relative seconds")
+        hexs = str(pk.get("hex","")).replace(" ","")
+        try: b = bytes.fromhex(hexs)
+        except Exception: err(f, f"dataPackets[{i}] hex invalid"); continue
+        if p.get("data",{}).get("standard") == "ftms-cross-trainer":
+            try: vals = decode_cross_trainer(b, p["data"].get("quirks",[]))
+            except Exception as e: err(f, f"dataPackets[{i}] does not decode: {e}"); continue
+            for k,(lo,hi) in SANITY.items():
+                v = vals.get(k)
+                if v is not None and not (lo <= v <= hi):
+                    err(f, f"dataPackets[{i}] {k}={v} fails sanity {lo} to {hi}")
+            for k, want in (pk.get("expect") or {}).items():
+                if vals.get(k) is None or abs(vals[k]-want) > 0.51:
+                    err(f, f"dataPackets[{i}] {k} decoded {vals.get(k)}, evidence claims {want}")
+    for i, t in enumerate(ev.get("controlTests", [])):
+        sent = str(t.get("sent","")).split()
+        if sent:
+            op = "0x" + sent[0].lower().zfill(2)
+            if op not in {"0x00","0x02","0x03","0x04","0x05","0x06","0x07","0x08"}:
+                err(f, f"controlTests[{i}] opcode {op} not standard FTMS")
+    if not packets and not ev.get("decodedExamples"):
+        err(f, "evidence needs raw dataPackets or, for legacy manual mapping, decodedExamples")
+
 def build_index(profiles):
     return {
         "schemaVersion": 1,
@@ -164,7 +260,7 @@ def main():
         p = validate(path)
         if p:
             if p["id"] in ids: err(path.name, "duplicate id")
-            ids.add(p["id"]); profiles.append(p)
+            ids.add(p["id"]); profiles.append(p); validate_evidence(p)
     if "--write-index" in sys.argv and not errors:
         (ROOT/"index.json").write_text(json.dumps(build_index(profiles), indent=2) + "\n")
         print(f"Wrote index.json with {len(profiles)} profile(s).")
