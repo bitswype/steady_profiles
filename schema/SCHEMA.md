@@ -60,6 +60,20 @@ heartRateBpm, stepsPerMin, avgStepsPerMin, strideCount, watts, avgWatts,
 cadenceRpm, speedKmh, distanceM, resistance, inclinePct, mets, energyKcal,
 elapsedS, remainingS, elevationGainM.
 
+## Status announcements (additive, v1)
+
+Optional top level `status`: what Fitness Machine Status (0x2ADA) is
+known to announce on this model. Closed shape, standard opcodes only:
+`incline` is 0x06, `resistance` is 0x07, encoding from the control
+vocabulary, `scale` with control semantics (raw divided by scale is the
+value), `verified` required before an app believes it. Speed and power
+status are not modeled. Absent means the profile claims nothing. Some
+machines confess here what the data packet keeps secret: the Matrix A30
+never reports incline in data, yet announces every change on status.
+CI replays evidence status transcripts through the claim.
+
 ## Changelog
 
 - v1, 2026-12-25: initial schema, Matrix A30 XER-02 as worked example.
+- v1, 2026-12-25: additive optional `status` announcements (2ADA incline
+  and resistance). Old profiles remain valid; old apps ignore the field.

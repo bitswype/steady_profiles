@@ -105,6 +105,21 @@
           ]
         }
       }
+    },
+    "status": {
+      "type": "object",
+      "description": "Additive v1: verified Fitness Machine Status (2ADA) announcements. incline opcode 0x06, resistance 0x07, closed encodings, raw divided by scale.",
+      "properties": {
+        "characteristic": {
+          "const": "2ADA"
+        },
+        "incline": {
+          "type": "object"
+        },
+        "resistance": {
+          "type": "object"
+        }
+      }
     }
   },
   "$comment": "Authoritative checks live in tools/validate.py, stdlib only, same in CI. This schema documents shape and closed vocabularies."

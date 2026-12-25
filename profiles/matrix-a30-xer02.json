@@ -51,7 +51,7 @@
       },
       {
         "field": "inclinePct",
-        "note": "Incline fields stay zero through all changes. Incline is commanded state only.",
+        "note": "Incline fields in data stay zero through all changes. Status announces it instead.",
         "type": "fieldNeverReports"
       },
       {
@@ -84,12 +84,12 @@
   "provenance": {
     "confidence": "verified",
     "date": "2026-12-25",
+    "evidence": "packets/matrix-a30-xer02/evidence.json",
+    "evidenceSha256": "174d4e36bc4dca30d167c2cd59ff6ea130ff65c2b1f6087dabd638b4bda7d6c4",
     "firmware": "HW P 1.0, SW 1.9.0.30",
     "mappedBy": "Steady's first rider",
-    "notes": "Profile number one. Resistance and incline control proven live. Speed range characteristic is all zeros, vestigial.",
     "method": "manual",
-    "evidence": "packets/matrix-a30-xer02/evidence.json",
-    "evidenceSha256": "174d4e36bc4dca30d167c2cd59ff6ea130ff65c2b1f6087dabd638b4bda7d6c4"
+    "notes": "Profile number one. Resistance and incline control proven live. Speed range characteristic is all zeros, vestigial."
   },
   "ranges": {
     "incline": {
@@ -106,5 +106,23 @@
     },
     "speed": null
   },
-  "schemaVersion": 1
+  "schemaVersion": 1,
+  "status": {
+    "characteristic": "2ADA",
+    "incline": {
+      "encoding": "sint16le",
+      "note": "Data never reports incline, status announces every change. 06 26 02 was 55 percent on the console.",
+      "opcode": "0x06",
+      "scale": 10,
+      "unit": "percentTravel",
+      "verified": true
+    },
+    "resistance": {
+      "encoding": "sint8",
+      "note": "One byte, tenths. 07 28 was level 4.",
+      "opcode": "0x07",
+      "scale": 10,
+      "verified": true
+    }
+  }
 }

@@ -19,6 +19,9 @@ FIELDS = {"heartRateBpm","stepsPerMin","avgStepsPerMin","strideCount","watts",
 OPCODES = {"resistance":{"0x04"}, "incline":{"0x03"}, "power":{"0x05"},
            "heartRate":{"0x06"}, "speed":{"0x02"}}
 ENCODINGS = {"sint16le","uint16le","sint16be","uint16be","uint8","sint8"}
+# Standard FTMS status (0x2ADA) opcodes, per field. Announcements only;
+# a profile cannot invent one, and speed or power status is not modeled.
+STATUS_OPCODES = {"incline":{"0x06"}, "resistance":{"0x07"}}
 MACHINE_TYPES = {"elliptical","bike","rower"}
 STANDARDS = {"ftms-cross-trainer","ftms-indoor-bike","ftms-rower"}
 CONFIDENCE = {"verified","community","guessed"}
@@ -135,6 +138,23 @@ def validate(path):
             if not isinstance(x.get("verified"), bool): err(f, f"control.{k}.verified must be true or false")
             if "note" in x: check_text(f,f"control.{k}.note",x["note"],200)
 
+    st = p.get("status")
+    if st is not None:
+        if not isinstance(st, dict): err(f, "status must be an object")
+        else:
+            if str(st.get("characteristic","2ADA")).upper() != "2ADA":
+                err(f, "status.characteristic must be the standard 2ADA")
+            for k, allowed in STATUS_OPCODES.items():
+                x = st.get(k)
+                if x is None: continue
+                if not isinstance(x,dict): err(f,f"status.{k} must be object or null"); continue
+                if x.get("opcode") not in allowed:
+                    err(f, f"status.{k}.opcode {x.get('opcode')!r} not in allowlist {sorted(allowed)}")
+                if x.get("encoding") not in ENCODINGS: err(f, f"status.{k}.encoding unknown")
+                if "scale" in x: num(f,f"status.{k}.scale",x["scale"],0.0001,1000)
+                if not isinstance(x.get("verified"), bool): err(f, f"status.{k}.verified must be true or false")
+                if "note" in x: check_text(f,f"status.{k}.note",x["note"],200)
+
     pr = p.get("provenance",{})
     if isinstance(pr, dict):
         if pr.get("confidence") not in CONFIDENCE: err(f, "provenance.confidence unknown")
@@ -177,6 +197,21 @@ def decode_cross_trainer(b, quirks):
     if has(15) or ("unflaggedTrailingField" in types and len(b)-pos >= 2):
         out["remainingS"] = take("<H")
     return out
+
+def decode_status(b, spec):
+    # Raw divided by scale, same semantics as control. None when the
+    # opcode is not this field's or the packet is too short.
+    if not spec or len(b) < 2: return None
+    if b[0] != int(spec.get("opcode","0x0"), 16): return None
+    enc = spec.get("encoding")
+    if enc in {"sint16le","uint16le","sint16be","uint16be"}:
+        if len(b) < 3: return None
+        fmt = ("<" if enc.endswith("le") else ">") + ("h" if enc.startswith("sint") else "H")
+        raw = struct.unpack_from(fmt, b, 1)[0]
+    elif enc == "uint8": raw = b[1]
+    elif enc == "sint8": raw = struct.unpack_from("<b", b, 1)[0]
+    else: return None
+    return raw / spec.get("scale", 1)
 
 SANITY = {"heartRateBpm":(30,230),"stepsPerMin":(0,240),"watts":(0,1500),
           "speedKmh":(0,40),"resistance":(0,100),"mets":(0,30)}
@@ -236,6 +271,22 @@ def validate_evidence(p):
             op = "0x" + sent[0].lower().zfill(2)
             if op not in {"0x00","0x02","0x03","0x04","0x05","0x06","0x07","0x08"}:
                 err(f, f"controlTests[{i}] opcode {op} not standard FTMS")
+    # Status claims replay too: a profile that says status announces
+    # incline must decode its own evidence transcripts to the targets
+    # the rider confirmed.
+    for i, t in enumerate(ev.get("controlTests", [])):
+        status_hex = t.get("status")
+        action = t.get("action")
+        spec = (p.get("status") or {}).get(action) if action in STATUS_OPCODES else None
+        if not status_hex or not spec: continue
+        try: b = bytes.fromhex(str(status_hex).replace(" ",""))
+        except Exception: err(f, f"controlTests[{i}] status hex invalid"); continue
+        value = decode_status(b, spec)
+        want = t.get("targetPercentTravel", t.get("target"))
+        if value is None:
+            err(f, f"controlTests[{i}] status does not decode under the profile")
+        elif isinstance(want,(int,float)) and abs(value-want) > 0.51:
+            err(f, f"controlTests[{i}] status decoded {value}, evidence claims {want}")
     if not packets and not ev.get("decodedExamples"):
         err(f, "evidence needs raw dataPackets or, for legacy manual mapping, decodedExamples")
 
