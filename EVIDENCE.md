@@ -22,11 +22,7 @@ CI replays the golden packets through the claimed quirks and checks sanity
 the claimed values. A profile whose own evidence disagrees with it does not
 merge.
 
-Legacy exception, exactly one so far: the Matrix A30 was mapped by hand
-before this format existed. Its control transcripts are exact bytes from the
-log, but the full raw data packet hex was not preserved, so its evidence
-carries a decoded example and says so. Nothing was reconstructed or invented.
-New submissions include raw packets.
+The Matrix A30 began as a legacy hand mapping and was upgraded 2026-12-25 with a real Steady capture: 35 raw packets and full status transcripts. No exceptions remain. New submissions include raw packets.
 
 ## Privacy scrub list
 
