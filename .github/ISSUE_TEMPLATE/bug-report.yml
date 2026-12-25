@@ -1,0 +1,17 @@
+name: Profile bug report
+description: A profile decodes wrong or a control misbehaves
+labels: [bug]
+body:
+  - type: input
+    id: profile
+    attributes: {label: Profile id}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, what the console said, what Steady said
+    validations: {required: true}
+  - type: textarea
+    id: packets
+    attributes:
+      label: Raw packets if you have them (no serials)

@@ -1,0 +1,107 @@
+{
+    "console": "XER-02",
+    "control": {
+        "controlPoint": "2AD9",
+        "heartRate": null,
+        "incline": {
+            "encoding": "sint16le",
+            "note": "Raw 550 showed 55 percent on the console. Step 50 raw is 5 percent.",
+            "opcode": "0x03",
+            "scale": 10,
+            "unit": "percentTravel",
+            "verified": true
+        },
+        "power": null,
+        "requestControl": true,
+        "resistance": {
+            "encoding": "sint16le",
+            "note": "Tenths. Level 4 is [04 28 00]. Jumps to target, no ramp.",
+            "opcode": "0x04",
+            "scale": 10,
+            "verified": true
+        }
+    },
+    "data": {
+        "quirks": [
+            {
+                "type": "extraByteAfterFlags",
+                "value": 0
+            },
+            {
+                "field": "stepsPerMin",
+                "note": "Whole steps/min, not the standard tenths.",
+                "scale": 1,
+                "type": "fieldScale"
+            },
+            {
+                "field": "avgStepsPerMin",
+                "scale": 1,
+                "type": "fieldScale"
+            },
+            {
+                "field": "strideCount",
+                "note": "Sent as count x10.",
+                "scale": 0.1,
+                "type": "fieldScale"
+            },
+            {
+                "field": "remainingS",
+                "note": "Remaining time is sent without flag bit 15.",
+                "type": "unflaggedTrailingField"
+            },
+            {
+                "field": "inclinePct",
+                "note": "Incline fields stay zero through all changes. Incline is commanded state only.",
+                "type": "fieldNeverReports"
+            },
+            {
+                "field": "heartRateBpm",
+                "type": "zeroMeansAbsent"
+            }
+        ],
+        "standard": "ftms-cross-trainer"
+    },
+    "id": "matrix-a30-xer02",
+    "machineType": "elliptical",
+    "manufacturer": "Matrix",
+    "match": {
+        "advertisedNamePrefixes": [
+            "CTM"
+        ],
+        "dataCharacteristic": "2ACE",
+        "featureBits": {
+            "machine": "0x00007FD5",
+            "target": "0x00000006"
+        },
+        "manufacturerName": "Matrix",
+        "modelNumber": "GUI",
+        "services": [
+            "1826"
+        ]
+    },
+    "model": "A30",
+    "name": "Matrix A30 with XER-02 console",
+    "provenance": {
+        "confidence": "verified",
+        "date": "2026-12-25",
+        "firmware": "HW P 1.0, SW 1.9.0.30",
+        "mappedBy": "Steady's first rider",
+        "notes": "Profile number one. Resistance and incline control proven live. Speed range characteristic is all zeros, vestigial."
+    },
+    "ranges": {
+        "incline": {
+            "max": 100,
+            "min": 0,
+            "step": 5,
+            "unit": "percentTravel"
+        },
+        "resistance": {
+            "max": 20,
+            "min": 1,
+            "source": "characteristic",
+            "step": 1
+        },
+        "speed": null
+    },
+    "schemaVersion": 1
+}

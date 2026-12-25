@@ -1,0 +1,42 @@
+# Contributing a machine profile
+
+Thank you. Every profile makes Steady work for the next rider.
+
+## The easy way
+
+Run Learn My Machine in Steady and tap Share. She builds the profile, shows
+it to you in full, and opens a prefilled submission. You read it before
+anything is sent.
+
+## By hand
+
+1. Copy `profiles/matrix-a30-xer02.json` as a starting point.
+2. One profile per file, one profile per pull request. Filename is the id:
+   lowercase kebab-case, for example `acme-e500.json`.
+3. Validate: `python3 tools/validate.py` and regenerate the index with
+   `python3 tools/validate.py --write-index`.
+4. Open a pull request from your fork.
+
+## Hard rules (CI enforces these)
+
+- Model, never unit. No serial numbers, no UUIDs, no rider names unless a
+  freely chosen credit, no weight, age, or heart data.
+- No URLs, no scripts, no expressions. Closed vocabulary only.
+- Standard FTMS opcodes only, from the allowlist in the validator.
+- Short plain text fields. Notes explain a quirk, they are not a blog.
+- `verified: true` on a control means a human felt the machine do it.
+  Feature bits claiming it is not verification.
+
+## Schema versions
+
+Every profile carries `schemaVersion`. Current is 1. Do not invent fields:
+unknown required ideas are a schema discussion first (open an issue), then a
+new minor or major version per schema/SCHEMA.md. Additive optional fields may
+land in a minor revision; breaking changes get a new `schema/v2/` and old
+profiles keep working.
+
+## Cadence
+
+A human merges, and this is a spare-time project with a two-hours-a-week
+ceiling. Pull requests may sit a while. Your profile works locally in the app
+whether or not it is merged, so you are never blocked on us.

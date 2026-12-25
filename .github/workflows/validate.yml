@@ -1,0 +1,36 @@
+name: Validate profiles
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Community PRs touch profiles only
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-only "$base" HEAD)
+          echo "$changed"
+          bad=$(echo "$changed" | grep -v -E '^(profiles/[^/]+\.json|packets/[^/]+/[^/]+|index\.json)$' || true)
+          if [ -n "$bad" ]; then
+            echo "Community pull requests may only change profiles/, packets/, and index.json:"
+            echo "$bad"
+            exit 1
+          fi
+          count=$(echo "$changed" | grep -c -E '^profiles/[^/]+\.json$' || true)
+          if [ "$count" -gt 1 ]; then
+            echo "One profile per pull request, please. This one changes $count."
+            exit 1
+          fi
+      - name: Validate
+        run: python3 tools/validate.py --check-index

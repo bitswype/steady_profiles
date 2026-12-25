@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Steady machine profile v1",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "machineType",
+    "manufacturer",
+    "model",
+    "match",
+    "data",
+    "ranges",
+    "control",
+    "provenance"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "machineType": {
+      "enum": [
+        "elliptical",
+        "bike",
+        "rower"
+      ]
+    },
+    "manufacturer": {
+      "type": "string",
+      "maxLength": 48
+    },
+    "model": {
+      "type": "string",
+      "maxLength": 48
+    },
+    "console": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 48
+    },
+    "match": {
+      "type": "object"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "standard": {
+          "enum": [
+            "ftms-cross-trainer",
+            "ftms-indoor-bike",
+            "ftms-rower"
+          ]
+        },
+        "quirks": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "extraByteAfterFlags",
+                  "fieldScale",
+                  "fieldOffset",
+                  "endianness",
+                  "unflaggedTrailingField",
+                  "fieldNeverReports",
+                  "zeroMeansAbsent",
+                  "fieldAtOffset",
+                  "flagsUnreliable"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "ranges": {
+      "type": "object"
+    },
+    "control": {
+      "type": "object"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "confidence": {
+          "enum": [
+            "verified",
+            "community",
+            "guessed"
+          ]
+        }
+      }
+    }
+  },
+  "$comment": "Authoritative checks live in tools/validate.py, stdlib only, same in CI. This schema documents shape and closed vocabularies."
+}

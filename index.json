@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "profileSchemaVersions": [
+    1
+  ],
+  "profiles": [
+    {
+      "id": "matrix-a30-xer02",
+      "name": "Matrix A30 with XER-02 console",
+      "machineType": "elliptical",
+      "manufacturer": "Matrix",
+      "model": "A30",
+      "console": "XER-02",
+      "schemaVersion": 1,
+      "confidence": "verified",
+      "match": {
+        "advertisedNamePrefixes": [
+          "CTM"
+        ],
+        "dataCharacteristic": "2ACE",
+        "featureBits": {
+          "machine": "0x00007FD5",
+          "target": "0x00000006"
+        },
+        "manufacturerName": "Matrix",
+        "modelNumber": "GUI",
+        "services": [
+          "1826"
+        ]
+      },
+      "path": "profiles/matrix-a30-xer02.json"
+    }
+  ]
+}

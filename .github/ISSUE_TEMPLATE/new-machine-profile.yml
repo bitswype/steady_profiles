@@ -1,0 +1,27 @@
+name: New machine profile
+description: Share a machine Steady learned, or ask for help mapping one
+labels: [profile]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Model, never unit. Please do not paste serial numbers, UUIDs, or
+        anything about the rider. CI and humans will reject them.
+  - type: input
+    id: machine
+    attributes: {label: Machine and console}
+    validations: {required: true}
+  - type: textarea
+    id: profile
+    attributes:
+      label: Profile JSON or diagnostics summary
+      description: Paste what Steady's Share button gave you, in full.
+    validations: {required: true}
+  - type: checkboxes
+    id: verified
+    attributes:
+      label: Verification
+      options:
+        - label: Data looked right while riding
+        - label: Resistance control felt live
+        - label: Incline control felt live
