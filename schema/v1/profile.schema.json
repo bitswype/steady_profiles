@@ -15,7 +15,7 @@
     "control",
     "provenance"
   ],
-  "additionalProperties": true,
+  "additionalProperties": false,
   "properties": {
     "schemaVersion": {
       "const": 1
@@ -122,5 +122,5 @@
       }
     }
   },
-  "$comment": "Authoritative checks live in tools/validate.py, stdlib only, same in CI. This schema documents shape and closed vocabularies."
+  "$comment": "Closed shape. Authoritative checks live in tools/validate.py, stdlib only, same in CI, run from main against PR data. Downloaded profiles are display only in the app current version."
 }

@@ -18,17 +18,21 @@ is a Matrix A30 with an XER-02 console, mapped on December 25, 2026.
   a submission under your own GitHub account, which you can read in full first.
 - **Trust tiers, stated plainly.** `verified` (confirmed live, ideally by two
   riders), `community` (merged, one rider), `guessed` (auto-detected, not yet
-  confirmed). Control claims from any downloaded profile are still tested
-  gently, announced, on first use.
+  confirmed). Downloaded profiles are display only in the app's
+  current version: no resistance, no incline, however good the evidence.
+  The index carries a computed evidence status and a SHA-256 per profile;
+  contributor confidence words are not in it.
 
-A wrong or malicious profile can make numbers weird and fail a gentle
-resistance test you confirm with your legs. It cannot do more: the app only
-ever sends standard FTMS opcodes within clamped ranges.
+A wrong or malicious profile that somehow merged can make numbers weird.
+It cannot move a machine from a download, raise the app's limits, or
+survive a revocation in status.json, which only maintainers can edit.
+CI runs the validator from main against PR data, never PR code.
 
 ## Layout
 
 ```
-index.json                 generated index (schema versioned)
+index.json                 generated index: hashes, computed evidence, revocations
+status.json                maintainer only kill switch and revocations
 profiles/*.json            one profile per file, filename is the id
 schema/v1/profile.schema.json
 schema/SCHEMA.md           versioning rules, quirk vocabulary

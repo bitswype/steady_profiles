@@ -12,7 +12,8 @@
       "model": "A30",
       "console": "XER-02",
       "schemaVersion": 1,
-      "confidence": "verified",
+      "evidenceStatus": "tested",
+      "sha256": "abe0b805e3ef780c2965630ecae4db9e5e9042a7729d19e805296afc10e81db5",
       "match": {
         "advertisedNamePrefixes": [
           "CTM"
@@ -30,5 +31,7 @@
       },
       "path": "profiles/matrix-a30-xer02.json"
     }
-  ]
+  ],
+  "revokedProfiles": [],
+  "catalogDisabled": false
 }

@@ -1,6 +1,10 @@
 name: Validate profiles
+# pull_request_target, used the one safe way: the workflow and tooling
+# come from the base branch, the PR is checked out as data only, and no
+# PR code is ever executed. A PR that edits the validator gets validated
+# by the validator already on main, which is the entire point.
 on:
-  pull_request:
+  pull_request_target:
   push:
     branches: [main]
 permissions:
@@ -9,28 +13,28 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Trusted base tree
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: PR data only, never executed
+        if: github.event_name == 'pull_request_target'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr-data
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Community PRs touch profiles only
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          base="${{ github.event.pull_request.base.sha }}"
-          changed=$(git diff --name-only "$base" HEAD)
-          echo "$changed"
-          bad=$(echo "$changed" | grep -v -E '^(profiles/[^/]+\.json|packets/[^/]+/[^/]+|index\.json)$' || true)
-          if [ -n "$bad" ]; then
-            echo "Community pull requests may only change profiles/, packets/, and index.json:"
-            echo "$bad"
-            exit 1
-          fi
-          count=$(echo "$changed" | grep -c -E '^profiles/[^/]+\.json$' || true)
-          if [ "$count" -gt 1 ]; then
-            echo "One profile per pull request, please. This one changes $count."
-            exit 1
-          fi
-      - name: Validate
+      - name: Community PRs touch one profile only
+        if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
+        run: python3 tools/check_changed.py pr-data "${{ github.event.pull_request.base.sha }}"
+      - name: Validate PR data with base tooling
+        if: github.event_name == 'pull_request_target'
+        run: python3 tools/validate.py --root pr-data --check-index
+      - name: Validate main
+        if: github.event_name == 'push'
         run: python3 tools/validate.py --check-index

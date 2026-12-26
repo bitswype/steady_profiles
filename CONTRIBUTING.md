@@ -6,7 +6,9 @@ Thank you. Every profile makes Steady work for the next rider.
 
 Run Learn My Machine in Steady and tap Share. She builds the profile, shows
 it to you in full, and opens a prefilled submission. You read it before
-anything is sent.
+anything is sent. A GitHub issue is public the moment you post it, under
+your account, before validation or review. Credit off in the app is not
+anonymity on GitHub.
 
 ## By hand
 
@@ -23,7 +25,7 @@ raw packets CI can replay. See EVIDENCE.md.
 ## Hard rules (CI enforces these)
 
 - Model, never unit. No serial numbers, no UUIDs, no rider names unless a
-  freely chosen credit, no weight, age, or heart data.
+  freely chosen credit, no weight or age. Packet heart rate from a test is disclosed in EVIDENCE.md.
 - No URLs, no scripts, no expressions. Closed vocabulary only.
 - Standard FTMS opcodes only, from the allowlist in the validator.
 - Short plain text fields. Notes explain a quirk, they are not a blog.
@@ -42,4 +44,5 @@ profiles keep working.
 
 A human merges, and this is a spare-time project with a two-hours-a-week
 ceiling. Pull requests may sit a while. Your profile works locally in the app
-whether or not it is merged, so you are never blocked on us.
+whether or not it is merged, subject to the app's own safety bounds, so
+you are never blocked on our review.

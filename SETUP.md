@@ -27,8 +27,8 @@ Settings, Branches, Add rule, pattern `main`:
 
 Profiles are data in a closed vocabulary. CI rejects serials, URLs, unknown
 quirks, bad opcodes, and out-of-range values before a human looks. A human
-still merges everything. The app revalidates on device and tests controls
-gently on first use.
+still merges everything. The app revalidates on device, requires the published hash, and treats
+downloaded profiles as display only in this version.
 
 ## Pushing this scaffold
 

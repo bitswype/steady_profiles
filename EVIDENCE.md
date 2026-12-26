@@ -17,10 +17,17 @@ one and CI makes you regenerate both.
   received, and what the rider felt. Legs are the final oracle.
 - App name and version, mapping method: `auto`, `calibrated`, or `manual`.
 
-CI replays the golden packets through the claimed quirks and checks sanity
-(heart rate, cadence, watts, speed, resistance, METs in human ranges) and
-the claimed values. A profile whose own evidence disagrees with it does not
-merge.
+CI replays the golden packets (at least 8 distinct, at least 3 moving),
+checks sanity and claimed values, recomputes every control transcript's
+bytes from the profile's own spec, and checks the evidence machine
+against the profile match. Evidence status in the index is computed from
+that, never from a contributor's confidence word. Decoded examples may
+accompany packets and never replace them.
+
+Honest limit: the privacy scan is shape matching over keys and values.
+It catches serials, UUIDs, emails, paths, and forbidden fields. It cannot
+prove free text is clean, which is why text is short, packet heart rate is
+disclosed, and a human merges.
 
 The Matrix A30 began as a legacy hand mapping and was upgraded 2026-12-25 with a real Steady capture: 35 raw packets and full status transcripts. No exceptions remain. New submissions include raw packets.
 
@@ -44,5 +51,5 @@ before sharing, and CI rejects what slips through.
 ## Provenance
 
 `mappedBy` is an optional handle. `date` is the mapping date. `method` is
-auto, calibrated, or manual. `confidence` is the tier: guessed, community,
-verified. Verification is earned by riding, ideally by a second rider.
+auto, calibrated, or manual. `confidence` in the file is a claim. The index status is computed, and
+verified claims with no recomputed control test are refused.
