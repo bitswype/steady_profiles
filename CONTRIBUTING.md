@@ -16,7 +16,9 @@ anonymity on GitHub.
 2. One profile per file, one profile per pull request. Filename is the id:
    lowercase kebab-case, for example `acme-e500.json`.
 3. Validate: `python3 tools/validate.py` and regenerate the index with
-   `python3 tools/validate.py --write-index`.
+   `python3 tools/validate.py --write-index`. The generator raises
+   `catalogGeneration` for you when the content changed; never number a
+   list by hand, and never edit `index.json` directly.
 4. Open a pull request from your fork.
 
 Evidence is required: `packets/<id>/evidence.json`, hash in provenance,

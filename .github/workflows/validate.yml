@@ -29,12 +29,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validator attack tests, trusted tooling
+        run: python3 tools/test_attacks.py
       - name: Community PRs touch one profile only
         if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
         run: python3 tools/check_changed.py pr-data "${{ github.event.pull_request.base.sha }}"
       - name: Validate PR data with base tooling
         if: github.event_name == 'pull_request_target'
-        run: python3 tools/validate.py --root pr-data --check-index
+        # index.json here is the trusted base list: changed content must
+        # raise catalogGeneration, unchanged must keep it, no leaps.
+        run: python3 tools/validate.py --root pr-data --check-index --base-index index.json
       - name: Validate main
         if: github.event_name == 'push'
-        run: python3 tools/validate.py --check-index
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE:index.json" 2>/dev/null; then
+            git show "$BEFORE:index.json" > /tmp/base-index.json
+            python3 tools/validate.py --check-index --base-index /tmp/base-index.json
+          else
+            python3 tools/validate.py --check-index
+          fi

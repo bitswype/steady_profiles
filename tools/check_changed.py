@@ -7,7 +7,7 @@ modes are checked (no symlinks, submodules, or executables), deletions
 are maintainer work, and one profile id per PR. status.json, tools/,
 schema/, and workflows are never community-editable.
 """
-import re, subprocess, sys
+import re, subprocess, sys, unicodedata
 
 repo, base = sys.argv[1], sys.argv[2]
 raw = subprocess.run(["git", "-C", repo, "diff", "--no-renames", "-z", "--raw",
@@ -20,8 +20,11 @@ changes, i = [], 0
 while i < len(parts):
     if not parts[i]:
         i += 1; continue
-    meta = parts[i].decode(); i += 1
-    path = parts[i].decode(); i += 1
+    try:
+        meta = parts[i].decode(); path = parts[i + 1].decode()
+    except Exception:
+        print("Refused: a changed path is not plain UTF-8."); sys.exit(1)
+    i += 2
     fields = meta.split()
     old_mode, new_mode, status = fields[0][1:], fields[1], fields[4]
     changes.append((old_mode, new_mode, status, path))
@@ -38,6 +41,16 @@ for old, new, status, path in changes:
         ids.add(m.group(1))
     elif path != "index.json":
         bad.append(f"{path}: community PRs may only change one profile, its evidence, and index.json")
+folded = {}
+for _, _, _, path in changes:
+    fold = unicodedata.normalize("NFKC", path).casefold()
+    if fold in folded and folded[fold] != path:
+        bad.append(f"{path}: collides with {folded[fold]} on a folding filesystem")
+    folded[fold] = path
+    if any(unicodedata.category(c) in ("Cc","Cf","Cs","Co") for c in path):
+        bad.append(f"{path!r}: control or format characters in a path")
+if len(changes) > 8:
+    bad.append("a community pull request is one profile, its evidence, and the index")
 if len(ids) > 1:
     bad.append(f"one profile per pull request, this one touches {sorted(ids)}")
 if not changes:

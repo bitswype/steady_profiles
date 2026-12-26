@@ -4,7 +4,7 @@
 Profiles are data, never code: closed vocabulary, standard opcodes,
 sane ranges, short text, no serials, no URLs, no rider data.
 """
-import hashlib, json, math, re, sys, struct
+import datetime, hashlib, json, math, re, sys, struct, unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,6 +47,18 @@ def check_text(f, path, v, limit=200):
     if not isinstance(v, str): err(f, f"{path} must be text"); return
     if len(v) > limit: err(f, f"{path} is {len(v)} chars, limit {limit}")
     if URL_RE.search(v): err(f, f"{path} contains a URL")
+    # Bidi overrides, zero width joiners, lone surrogates and other
+    # format characters are how text displays as something it is not.
+    if any(unicodedata.category(c) in ("Cc","Cf","Cs","Co","Zl","Zp") for c in v):
+        err(f, f"{path} carries control, format, or private use characters")
+
+def read_capped(path, cap):
+    """Size is judged from stat, before the bytes are in memory. A
+    five gigabyte profile is a refusal, not an allocation."""
+    if path.stat().st_size > cap: raise ValueError(f"over {cap} bytes")
+    raw = path.read_bytes()
+    if len(raw) > cap: raise ValueError(f"over {cap} bytes")
+    return raw
 
 def walk_strings(x, path=""):
     if isinstance(x, str): yield path, x
@@ -80,11 +92,21 @@ def strict_json(raw, f):
         if isinstance(x, float) and not math.isfinite(x): raise ValueError("non-finite number")
         if isinstance(x, dict):
             if len(x) > 64: raise ValueError("object too wide")
-            for v in x.values(): walk(v, d+1)
+            for k, v in x.items():
+                if len(k) > 64 or any(unicodedata.category(c) in ("Cc","Cf","Cs","Co") for c in k):
+                    raise ValueError("strange key")
+                walk(v, d+1)
         elif isinstance(x, list):
             if len(x) > 512: raise ValueError("list too long")
             for v in x: walk(v, d+1)
-        elif isinstance(x, str) and len(x) > 2000: raise ValueError("string too long")
+        elif isinstance(x, str):
+            if len(x) > 2000: raise ValueError("string too long")
+            if any(unicodedata.category(c) in ("Cs","Co") for c in x):
+                raise ValueError("lone surrogate or private use character")
+        elif isinstance(x, (int, float)) and not isinstance(x, bool):
+            # Nothing in a profile is near an epoch second, let alone a
+            # millisecond. Absolute time is rider data wearing a number.
+            if abs(x) > 100_000_000: raise ValueError("number too large for machine data")
     walk(data)
     return data
 
@@ -117,7 +139,10 @@ def privacy_scan(f, x, path=""):
     elif isinstance(x, str):
         if URL_RE.search(x): err(f, f"{path} contains a URL")
         if "@" in x: err(f, f"{path} looks like an email or handle with a domain")
-        if re.search(r"(?:^|\s)/(?:Users|home|tmp|var)/", x): err(f, f"{path} carries a local file path")
+        if re.search(r"(?:^|[\s\"'(])/(?:Users|home|tmp|var|private)/", x) or "file://" in x.lower() or "\\Users\\" in x:
+            err(f, f"{path} carries a local file path")
+        if any(unicodedata.category(c) in ("Cc","Cf","Zl","Zp") for c in x):
+            err(f, f"{path} carries control or format characters")
         if path.endswith("evidenceSha256"): return
         for rx in SERIAL_RES:
             m = rx.search(x)
@@ -126,8 +151,8 @@ def privacy_scan(f, x, path=""):
 
 def validate(path):
     f = path.name
-    raw = path.read_bytes()
-    if len(raw) > MAX_BYTES: err(f, f"{len(raw)} bytes, limit {MAX_BYTES}")
+    try: raw = read_capped(path, MAX_BYTES)
+    except Exception as e: err(f, str(e)); return None
     try: p = strict_json(raw, f)
     except Exception as e: err(f, f"invalid JSON: {e}"); return None
     if not isinstance(p, dict): err(f, "top level must be an object"); return None
@@ -146,8 +171,12 @@ def validate(path):
     if not isinstance(pid,str) or not (3 <= len(pid) <= 64) or not ID_RE.match(pid): err(f, f"id {pid!r} not kebab-case")
     if path.stem != pid: err(f, f"filename must be {pid}.json")
     if p.get("machineType") not in MACHINE_TYPES: err(f, "machineType unknown")
-    for k, lim in [("name",80),("manufacturer",48),("model",48),("console",48)]:
+    # Same limits the app enforces on a download, so a profile that
+    # passes here is one the app will actually accept.
+    for k, lim in [("name",80),("manufacturer",40),("model",40),("console",40)]:
         if p.get(k) is not None: check_text(f, k, p[k], lim)
+    for k in ("name","manufacturer","model"):
+        if not isinstance(p.get(k), str) or not p[k].strip(): err(f, f"{k} must be nonempty text")
 
     # Privacy: every string in the file, no exceptions.
     for spath, s in walk_strings(p):
@@ -232,11 +261,122 @@ def validate(path):
         if pr.get("confidence") not in CONFIDENCE: err(f, "provenance.confidence unknown")
         for k,lim in [("mappedBy",48),("firmware",64),("notes",300),("date",10)]:
             if pr.get(k) is not None: check_text(f,f"provenance.{k}",pr[k],lim)
-        if pr.get("date") and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(pr["date"])):
-            err(f, "provenance.date must be YYYY-MM-DD")
+        if pr.get("date"):
+            try: datetime.date.fromisoformat(str(pr["date"]))
+            except Exception: err(f, "provenance.date must be a real YYYY-MM-DD date")
     strict_profile(f, p)
     privacy_scan(f, p)
     return p
+
+SCALED_FIELDS = {"speedKmh","avgSpeedKmh","distanceM","stepsPerMin","avgStepsPerMin",
+    "strideCount","elevationGainM","inclinePct","rampAngleDeg","resistance","watts",
+    "avgWatts","energyKcal","mets"}
+SUPPRESSIBLE = {"speedKmh","avgSpeedKmh","distanceM","stepsPerMin","cadenceRpm",
+    "avgStepsPerMin","strideCount","elevationGainM","inclinePct","rampAngleDeg",
+    "resistance","watts","avgWatts","energyKcal","heartRateBpm","mets","elapsedS","remainingS"}
+OFFSET_FIELDS = {"speedKmh","stepsPerMin","cadenceRpm","avgStepsPerMin","strideCount",
+    "distanceM","resistance","inclinePct","watts","avgWatts","heartRateBpm","mets",
+    "energyKcal","elapsedS","remainingS"}
+ENCODING_WIDTHS = {"uint8":1,"sint8":1,"uint16le":2,"sint16le":2,"uint16be":2,"sint16be":2,
+    "uint24le":3,"sint24le":3,"uint24be":3,"sint24be":3,"uint32le":4,"sint32le":4,
+    "uint32be":4,"sint32be":4}
+ALL_FIELDS = FIELDS | {"avgSpeedKmh","rampAngleDeg"}
+
+def quirk_matrix(f, quirks):
+    """The app's closed quirk matrix, mirrored. A quirk is honored only
+    in the exact shape the decoder applies: required parameters present,
+    no parameters the type does not use, no duplicates or contradictions
+    where file order would silently decide. If this and the app disagree,
+    a merged profile is one the app refuses, which is a broken promise
+    to the contributor, so they are kept the same on purpose."""
+    if not isinstance(quirks, list): return
+    seen, by_field = set(), {}
+    for i, q in enumerate(quirks):
+        if not isinstance(q, dict): continue
+        closed(f, f"quirks[{i}]", q, {"type","value","field","scale","offset","scope",
+            "order","width","encoding","additiveOffset","packetFlags","packetLength","note"}, {"type"})
+        t, field = q.get("type"), q.get("field")
+        if t == "flagsUnreliable":
+            err(f, f"quirks[{i}] flagsUnreliable is not honored in v1; the app refuses it whole"); continue
+        if field is not None and field not in ALL_FIELDS:
+            err(f, f"quirks[{i}].field unknown"); continue
+        key = (t, q.get("scope") or field or "packet") if t == "endianness" else (t, field or "")
+        if key in seen: err(f, f"quirks[{i}] repeats {t} for {field or 'the packet'}")
+        seen.add(key)
+        if field: by_field.setdefault(field, set()).add(t)
+        params = {k for k in q if k not in ("type","field","note")}
+        def only(allowed, required=()):
+            if not params <= set(allowed) or not set(required) <= params:
+                err(f, f"quirks[{i}] {t} parameters {sorted(params)} are not the shape the decoder honors")
+                return False
+            return True
+        if "scale" in q and (not is_num(q["scale"]) or not 0.0001 <= q["scale"] <= 100):
+            err(f, f"quirks[{i}].scale outside 0.0001 to 100")
+        if "additiveOffset" in q and (not is_num(q["additiveOffset"]) or not -1000 <= q["additiveOffset"] <= 1000):
+            err(f, f"quirks[{i}].additiveOffset outside -1000 to 1000")
+        if "note" in q: check_text(f, f"quirks[{i}].note", q["note"], 200)
+        if t == "extraByteAfterFlags":
+            only({"value"}, {"value"})
+            if field is not None: err(f, f"quirks[{i}] extra byte names a field")
+            if not is_int(q.get("value")) or not 0 <= q["value"] <= 255:
+                err(f, f"quirks[{i}].value must be a byte")
+        elif t == "fieldScale":
+            only({"scale"}, {"scale"})
+            if field not in SCALED_FIELDS: err(f, f"quirks[{i}] scales a field the decoder does not scale")
+        elif t == "fieldOffset":
+            only({"offset"}, {"offset"})
+            if field not in SCALED_FIELDS: err(f, f"quirks[{i}] offsets a field the decoder does not offset")
+            if not is_num(q.get("offset")) or not -1000 <= q["offset"] <= 1000:
+                err(f, f"quirks[{i}].offset outside -1000 to 1000")
+        elif t == "endianness":
+            only({"scope","order"}, {"order"})
+            if str(q.get("order","")).lower() not in ("little","big","le","be"):
+                err(f, f"quirks[{i}].order unknown")
+            if q.get("scope") is not None and field is not None:
+                err(f, f"quirks[{i}] endianness has both scope and field")
+            endian_fields = (SCALED_FIELDS | {"elapsedS","remainingS"}) - {"mets"}
+            if q.get("scope") not in (None, "packet") and q.get("scope") not in endian_fields:
+                err(f, f"quirks[{i}] endianness scope the decoder cannot apply")
+            if field is not None and field not in endian_fields:
+                err(f, f"quirks[{i}] endianness field the decoder cannot apply")
+        elif t == "unflaggedTrailingField":
+            only(set())
+            if field not in ("remainingS","elapsedS"):
+                err(f, f"quirks[{i}] unflagged trailing field the decoder cannot honor")
+        elif t in ("fieldNeverReports","zeroMeansAbsent"):
+            only(set())
+            if field not in SUPPRESSIBLE: err(f, f"quirks[{i}] suppresses a field the decoder cannot suppress")
+        elif t == "fieldAtOffset":
+            # Bound to the calibrated layout, exactly as the app requires:
+            # an offset is a claim about one flags word and one packet
+            # length. On any other layout those bytes are a neighbour.
+            only({"offset","width","encoding","scale","additiveOffset","packetFlags","packetLength"},
+                 {"offset","width","encoding","scale","packetFlags","packetLength"})
+            if field not in OFFSET_FIELDS: err(f, f"quirks[{i}] fieldAtOffset field the decoder cannot place")
+            if field == "heartRateBpm":
+                err(f, "heart rate from a claimed byte offset is refused in v1: a file does not invent a pulse")
+            o, w = q.get("offset"), q.get("width")
+            flags, length = q.get("packetFlags"), q.get("packetLength")
+            if not is_int(o) or not 2 <= o <= 64:
+                err(f, f"quirks[{i}] fieldAtOffset offset must be a whole byte, 2 to 64")
+            if not is_int(w) or not 1 <= w <= 4:
+                err(f, f"quirks[{i}] fieldAtOffset width must be 1 to 4")
+            elif ENCODING_WIDTHS.get(q.get("encoding")) != w:
+                err(f, f"quirks[{i}] reads a field {w} bytes wide as {q.get('encoding')!r}")
+            if not is_int(flags) or not 0 <= flags <= 65535:
+                err(f, f"quirks[{i}] packetFlags must be a 16 bit flags word")
+            if not is_int(length) or not 4 <= length <= 68:
+                err(f, f"quirks[{i}] packetLength must be 4 to 68")
+            if is_int(o) and is_int(w) and is_int(length) and o + w > length:
+                err(f, f"quirks[{i}] field runs past its own packetLength")
+        elif t in QUIRKS:
+            err(f, f"quirks[{i}] {t} is not honored in v1")
+    for field, types in by_field.items():
+        if "fieldAtOffset" in types and types & {"fieldScale","fieldOffset","fieldNeverReports"}:
+            err(f, f"{field} is read at an offset and also rescaled, offset, or suppressed")
+        if "fieldNeverReports" in types and types & {"fieldScale","fieldOffset","zeroMeansAbsent","unflaggedTrailingField"}:
+            err(f, f"{field} never reports and also describes how to read it")
+
 
 def strict_profile(f, p):
     closed(f, "profile", p, {"schemaVersion","id","name","machineType","manufacturer",
@@ -258,6 +398,12 @@ def strict_profile(f, p):
     if m.get("dataCharacteristic") is not None and not re.fullmatch(
             r"[0-9A-Fa-f]{4}", str(m["dataCharacteristic"])):
         err(f, "match.dataCharacteristic must be a 16-bit UUID")
+    for k in ("manufacturerName","modelNumber"):
+        if m.get(k) is not None:
+            check_text(f, f"match.{k}", m[k], 64)
+            if isinstance(m[k], str) and not m[k].strip(): err(f, f"match.{k} is blank")
+    if len(set(prefixes)) != len(prefixes) if isinstance(prefixes, list) else False:
+        err(f, "duplicate name prefixes")
     if not m.get("modelNumber") and not m.get("featureBits"):
         err(f, "match needs something model-specific: modelNumber or featureBits. A prefix alone hijacks a family")
     bits = m.get("featureBits")
@@ -269,28 +415,10 @@ def strict_profile(f, p):
     d = p.get("data") if isinstance(p.get("data"), dict) else {}
     closed(f, "data", d, {"standard","quirks"}, {"standard"})
     if d.get("standard") != "ftms-cross-trainer": err(f, "data.standard must be ftms-cross-trainer in v1")
-    for i, q in enumerate(d.get("quirks") or []):
-        if not isinstance(q, dict): continue
-        closed(f, f"quirks[{i}]", q, {"type","value","field","scale","offset","scope",
-            "order","width","encoding","additiveOffset","note"}, {"type"})
-        if "scale" in q and (not is_num(q["scale"]) or not 0.0001 <= q["scale"] <= 100):
-            err(f, f"quirks[{i}].scale outside 0.0001 to 100")
-        if q.get("type") == "fieldAtOffset":
-            o = q.get("offset")
-            if not is_num(o) or o != int(o) or not 0 <= o <= 64:
-                err(f, f"quirks[{i}] fieldAtOffset offset must be a whole byte, 0 to 64")
-            if q.get("field") == "heartRateBpm":
-                err(f, "heart rate from a claimed byte offset is refused in v1: a file does not invent a pulse")
-            if not is_int(q.get("width", 2)): err(f, f"quirks[{i}].width must be an integer")
-        elif "offset" in q and (not is_num(q["offset"]) or not -1000 <= q["offset"] <= 1000):
-            err(f, f"quirks[{i}].offset outside -1000 to 1000")
-        if "additiveOffset" in q and (not is_num(q["additiveOffset"]) or not -1000 <= q["additiveOffset"] <= 1000):
-            err(f, f"quirks[{i}].additiveOffset outside -1000 to 1000")
-        if "value" in q and (not is_int(q["value"]) or not 0 <= q["value"] <= 255):
-            err(f, f"quirks[{i}].value must be a byte")
+    quirk_matrix(f, d.get("quirks") or [])
     r = p.get("ranges") if isinstance(p.get("ranges"), dict) else {}
     closed(f, "ranges", r, {"resistance","incline","speed","power","heartRate"})
-    for k, (lo, hi) in {"resistance":(0,40),"incline":(-20,100),"speed":(0,60),
+    for k, (lo, hi) in {"resistance":(0,40),"incline":(0,100),"speed":(0,60),
                         "power":(0,2000),"heartRate":(30,230)}.items():
         x = r.get(k)
         if x is None: continue
@@ -300,6 +428,13 @@ def strict_profile(f, p):
                 err(f, f"ranges.{k} outside {lo} to {hi}")
             if "step" in x and (not is_num(x["step"]) or not 0.05 <= x["step"] <= 10):
                 err(f, f"ranges.{k}.step outside 0.05 to 10")
+            for t in ("unit","source"):
+                if x.get(t) is not None: check_text(f, f"ranges.{k}.{t}", x[t], 64)
+            if k == "resistance" and is_num(x.get("min")):
+                # The app's downloaded bounds, mirrored.
+                if not 0 <= x["min"] <= 5: err(f, "ranges.resistance.min outside 0 to 5")
+                if "step" in x and is_num(x["step"]) and not 0.5 <= x["step"] <= 5:
+                    err(f, "ranges.resistance.step outside 0.5 to 5")
     c = p.get("control") if isinstance(p.get("control"), dict) else {}
     closed(f, "control", c, {"controlPoint","requestControl","resistance","incline",
         "power","heartRate","speed"})
@@ -327,6 +462,7 @@ def strict_profile(f, p):
                 err(f, f"control.{k} range does not fit its encoding")
             if is_num(rng.get("min")) and is_num(scale) and rng["min"] * scale < (-limit-1 if str(enc).startswith("sint") else 0):
                 err(f, f"control.{k} range does not fit its encoding")
+            if x.get("unit") is not None: check_text(f, f"control.{k}.unit", x["unit"], 32)
     st = p.get("status")
     if isinstance(st, dict):
         closed(f, "status", st, {"characteristic","incline","resistance"})
@@ -355,37 +491,86 @@ def control_payload(spec, value):
 
 
 def decode_cross_trainer(b, quirks):
-    """FTMS 0x2ACE decode under a profile's quirks. Returns dict or raises."""
-    types = {q.get("type") for q in quirks if isinstance(q, dict)}
-    scales = {q["field"]: q["scale"] for q in quirks if q.get("type")=="fieldScale" and "field" in q}
-    if len(b) < 2: raise ValueError("packet too short")
+    """FTMS 0x2ACE decode under a profile's quirks, mirroring the app
+    decoder: extra byte unconditional (a mismatch is another layout,
+    refused whole), truncated packets refused whole, fieldScale is the
+    absolute multiplier, fieldOffset lands after, endianness per packet
+    or field, fieldAtOffset only on its calibrated flags and length,
+    suppressions last. Two decoders that disagree would let evidence
+    prove a reading the app never makes."""
+    quirks = [q for q in quirks if isinstance(q, dict)]
+    if len(b) < 2 or len(b) > 128: raise ValueError("packet size no console sends")
     flags = struct.unpack_from("<H", b, 0)[0]; pos = 2
-    if "extraByteAfterFlags" in types and len(b) > 2 and b[2] == 0: pos += 1
-    out = {}
-    def take(fmt):
-        nonlocal pos
-        n = struct.calcsize(fmt)
-        if pos + n > len(b): raise ValueError("packet truncated")
-        v = struct.unpack_from(fmt, b, pos)[0]; pos += n; return v
+    extra = [q for q in quirks if q.get("type") == "extraByteAfterFlags"]
+    if extra:
+        if len(b) <= 2 or b[2] != extra[0].get("value", 0):
+            raise ValueError("extra byte mismatch: not the layout described")
+        pos += 1
+    scales = {q["field"]: q["scale"] for q in quirks if q.get("type")=="fieldScale" and "field" in q and is_num(q.get("scale"))}
+    offsets = {q["field"]: q["offset"] for q in quirks if q.get("type")=="fieldOffset" and "field" in q and is_num(q.get("offset"))}
+    trailing = {q.get("field") for q in quirks if q.get("type")=="unflaggedTrailingField"}
+    packet_big, field_big = False, {}
+    for q in quirks:
+        if q.get("type") != "endianness": continue
+        big = str(q.get("order","")).lower() in ("big","be")
+        if q.get("scope") and q["scope"] != "packet": field_big[q["scope"]] = big
+        elif q.get("field"): field_big[q["field"]] = big
+        else: packet_big = big
     has = lambda bit: bool(flags & (1 << bit))
-    if not has(0): out["speedKmh"] = take("<H")/100
-    if has(1): out["avgSpeedKmh"] = take("<H")/100
-    if has(2): out["distanceM"] = int.from_bytes(b[pos:pos+3],"little"); pos += 3
-    if has(3): out["stepsPerMin"] = take("<H") * scales.get("stepsPerMin", 0.1)
-    if has(4): out["avgStepsPerMin"] = take("<H") * scales.get("avgStepsPerMin", 0.1)
-    if has(5): out["strideCount"] = take("<H") * scales.get("strideCount", 1)
-    if has(6): take("<h"); take("<h")
-    if has(7): out["inclinePct"] = take("<h")/10; take("<h")
-    if has(8): out["resistance"] = take("<h")/10
-    if has(9): out["watts"] = take("<h")
-    if has(10): out["avgWatts"] = take("<h")
-    if has(11): out["energyKcal"] = take("<H"); take("<H"); take("<B")
+    expected = pos
+    for bit, n in ((1,2),(2,3),(3,2),(4,2),(5,2),(6,4),(7,4),(8,2),(9,2),(10,2),(11,5),(12,1),(13,1)):
+        if has(bit): expected += n
+    if not has(0): expected += 2
+    if has(14) or "elapsedS" in trailing: expected += 2
+    if has(15) or "remainingS" in trailing: expected += 2
+    if len(b) < expected: raise ValueError("packet truncated")
+    out = {}
+    def take(field, size, signed=False):
+        nonlocal pos
+        raw = int.from_bytes(b[pos:pos+size],
+                             "big" if field_big.get(field, packet_big) else "little",
+                             signed=signed)
+        pos += size; return raw
+    def scaled(field, raw, standard):
+        return raw * scales.get(field, standard) + offsets.get(field, 0)
+    if not has(0): out["speedKmh"] = scaled("speedKmh", take("speedKmh",2), 0.01)
+    if has(1): out["avgSpeedKmh"] = scaled("avgSpeedKmh", take("avgSpeedKmh",2), 0.01)
+    if has(2): out["distanceM"] = scaled("distanceM", take("distanceM",3), 1)
+    if has(3): out["stepsPerMin"] = scaled("stepsPerMin", take("stepsPerMin",2), 0.1)
+    if has(4): out["avgStepsPerMin"] = scaled("avgStepsPerMin", take("avgStepsPerMin",2), 0.1)
+    if has(5): out["strideCount"] = scaled("strideCount", take("strideCount",2), 1)
+    if has(6):
+        out["elevationGainM"] = scaled("elevationGainM", take("elevationGainM",2,True), 0.1)
+        take("elevationGainM",2,True)
+    if has(7):
+        out["inclinePct"] = scaled("inclinePct", take("inclinePct",2,True), 0.1)
+        out["rampAngleDeg"] = scaled("rampAngleDeg", take("rampAngleDeg",2,True), 0.1)
+    if has(8): out["resistance"] = scaled("resistance", take("resistance",2,True), 0.1)
+    if has(9): out["watts"] = scaled("watts", take("watts",2,True), 1)
+    if has(10): out["avgWatts"] = scaled("avgWatts", take("avgWatts",2,True), 1)
+    if has(11):
+        out["energyKcal"] = scaled("energyKcal", take("energyKcal",2), 1)
+        take("energyKcal",2); pos += 1
     if has(12):
-        hr = take("<B"); out["heartRateBpm"] = None if hr == 0 else hr
-    if has(13): out["mets"] = take("<B")/10
-    if has(14): out["elapsedS"] = take("<H")
-    if has(15) or ("unflaggedTrailingField" in types and len(b)-pos >= 2):
-        out["remainingS"] = take("<H")
+        hr = b[pos]; pos += 1
+        out["heartRateBpm"] = None if hr == 0 else hr
+    if has(13):
+        out["mets"] = scaled("mets", b[pos], 0.1); pos += 1
+    if has(14) or "elapsedS" in trailing: out["elapsedS"] = take("elapsedS",2)
+    if has(15) or "remainingS" in trailing: out["remainingS"] = take("remainingS",2)
+    for q in quirks:
+        if q.get("type") != "fieldAtOffset" or not q.get("field"): continue
+        field = q["field"]
+        if q.get("packetFlags") != flags or q.get("packetLength") != len(b):
+            out.pop(field, None); continue   # another layout: refused, not a neighbour
+        o, w, enc = q["offset"], q["width"], str(q.get("encoding",""))
+        raw = int.from_bytes(b[o:o+w], "big" if enc.endswith("be") else "little",
+                             signed=enc.startswith("sint"))
+        out[field] = raw * q.get("scale", 1) + q.get("additiveOffset", 0)
+    for q in quirks:
+        field = q.get("field")
+        if q.get("type") == "fieldNeverReports": out.pop(field, None)
+        elif q.get("type") == "zeroMeansAbsent" and out.get(field) == 0: out.pop(field, None)
     return out
 
 def decode_status(b, spec):
@@ -421,8 +606,8 @@ def validate_evidence(p):
     path = ROOT / rel
     if path.is_symlink() or not path.is_file():
         err(f, "evidence file missing or a symlink"); return "readOnly"
-    raw = path.read_bytes()
-    if len(raw) > 262144: err(f, "evidence over 256 KB"); return "readOnly"
+    try: raw = read_capped(path, 262144)
+    except Exception: err(f, "evidence over 256 KB"); return "readOnly"
     if hashlib.sha256(raw).hexdigest() != pr.get("evidenceSha256"):
         err(f, "evidenceSha256 does not match the evidence file. Profile and evidence are bound; regenerate both.")
     try: ev = strict_json(raw, f)
@@ -435,6 +620,24 @@ def validate_evidence(p):
     if ev.get("evidenceVersion") != 1 or not is_int(ev.get("evidenceVersion")):
         err(f, "unknown evidenceVersion")
     privacy_scan(f, ev)
+    # Nested shapes the closed top level cannot see: relative times
+    # only, short hex only, no essays. An absolute timestamp or a
+    # megabyte string under a creative key is still rider data.
+    def bounds(x, path="evidence"):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "tSeconds" and (not is_num(v) or not 0 <= v <= 86400):
+                    err(f, f"{path}.tSeconds must be relative seconds")
+                if k in ("hex","sent","response","status","rawHex") and v is not None:
+                    if not isinstance(v, str) or len(v) > 512 or not re.fullmatch(r"[0-9A-Fa-f ]*", v):
+                        err(f, f"{path}.{k} must be short hex")
+                bounds(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            if len(x) > 256: err(f, f"{path} over 256 items")
+            for i, v in enumerate(x): bounds(v, f"{path}[{i}]")
+        elif isinstance(x, str) and len(x) > 1000:
+            err(f, f"{path} over 1000 chars")
+    bounds(ev)
     if isinstance(ev.get("notes"), str) and len(ev["notes"]) > 1000:
         err(f, "evidence notes over 1000 chars")
     # The machine in the evidence is the machine in the profile.
@@ -455,6 +658,10 @@ def validate_evidence(p):
     for i, pk in enumerate(packets):
         if not isinstance(pk, dict): err(f, f"dataPackets[{i}] must be an object"); continue
         closed(f, f"dataPackets[{i}]", pk, {"tSeconds","hex","expect","characteristic"})
+        ch = pk.get("characteristic")
+        if ch is not None and (not isinstance(ch, str) or not re.fullmatch(r"[0-9A-Fa-f]{4}", ch)
+                or (match.get("dataCharacteristic") and ch.upper() != str(match["dataCharacteristic"]).upper())):
+            err(f, f"dataPackets[{i}] characteristic disagrees with the profile")
         t = pk.get("tSeconds")
         if not is_num(t) or not 0 <= t <= 86400:
             err(f, f"dataPackets[{i}].tSeconds must be relative seconds")
@@ -560,11 +767,13 @@ def load_status():
     path = ROOT / "status.json"
     if not path.is_file() or path.is_symlink():
         err("status.json", "missing"); return {"catalogDisabled": True, "revokedProfiles": []}
-    try: st = strict_json(path.read_bytes(), "status.json")
+    try: st = strict_json(read_capped(path, 262144), "status.json")
     except Exception as e: err("status.json", f"invalid: {e}"); return {"catalogDisabled": True, "revokedProfiles": []}
     closed("status.json", "status", st, {"catalogDisabled","catalogDisabledReason","revokedProfiles"})
     if not isinstance(st.get("catalogDisabled"), bool):
         err("status.json", "catalogDisabled must be a boolean")
+    if st.get("catalogDisabledReason") is not None:
+        check_text("status.json", "catalogDisabledReason", st["catalogDisabledReason"], 200)
     revoked = st.get("revokedProfiles") or []
     if not isinstance(revoked, list) or len(revoked) > 500:
         err("status.json", "revokedProfiles must be a list of at most 500"); revoked = []
@@ -575,18 +784,28 @@ def load_status():
         closed("status.json", f"revokedProfiles[{i}]", r, {"id","reason"}, {"id"})
         if r["id"] in seen: err("status.json", "duplicate revocation")
         seen.add(r["id"])
-        if not isinstance(r.get("reason", ""), str) or len(r.get("reason","")) > 200:
-            err("status.json", "revocation reason too long")
+        if r.get("reason") is not None: check_text("status.json", "revocation reason", r["reason"], 200)
     return st
 
 def inventory():
     """The tree is the schema too: regular files only, no symlinks, no
     strays hiding in profiles/ or packets/ for the app or a human to
     trip over later."""
+    total, folded = 0, {}
     for base, allowed in (("profiles", None), ("packets", {"README.md"})):
         root = ROOT / base
-        if not root.is_dir(): err(base, "missing"); continue
+        if root.is_symlink() or not root.is_dir(): err(base, "missing or a symlink"); continue
         for path in sorted(root.rglob("*")):
+            total += 1
+            if total > 2000: err(base, "tree over 2000 entries"); return
+            # Case and unicode folding collisions: two paths a Mac or a
+            # Windows checkout would call one file are one file here too.
+            rel0 = path.relative_to(ROOT).as_posix()
+            fold = unicodedata.normalize("NFKC", rel0).casefold()
+            if fold in folded and folded[fold] != rel0:
+                err(rel0, f"collides with {folded[fold]} on a folding filesystem")
+            folded[fold] = rel0
+            if len(path.relative_to(ROOT).parts) > 3: err(rel0, "nested too deep"); continue
             rel = path.relative_to(ROOT).as_posix()
             if path.is_symlink(): err(rel, "symlinks are refused"); continue
             if path.is_dir(): continue
@@ -597,10 +816,14 @@ def inventory():
                 err(rel, "only packets/<id>/evidence.json lives here")
             if path.stat().st_size > 262144: err(rel, "file over 256 KB")
 
-def build_index(entries, status):
+def build_index(entries, status, generation=1):
     revoked = {r["id"] for r in status.get("revokedProfiles", []) if isinstance(r, dict)}
     out = {
         "schemaVersion": 1,
+        # Monotonic list generation. The app refuses an older list, a
+        # different list wearing the same number, and a kill switch
+        # lifted by a list that cannot prove it is newer.
+        "catalogGeneration": generation,
         "profileSchemaVersions": sorted({p["schemaVersion"] for p, _, _ in entries}) or [1],
         "profiles": [{
             "id": p["id"], "name": p["name"], "machineType": p["machineType"],
@@ -609,6 +832,10 @@ def build_index(entries, status):
             # No contributor confidence in the index. Evidence status
             # is computed by this validator from bound evidence.
             "evidenceStatus": evidence,
+            # The freely chosen credit, copied from the profile so the
+            # app can hide a contributor before downloading anything.
+            # Already public in the profile; this adds no new fact.
+            "contributor": (p.get("provenance") or {}).get("mappedBy"),
             "sha256": hashlib.sha256(raw).hexdigest(),
             "match": p.get("match", {}), "path": f"profiles/{p['id']}.json",
         } for p, raw, evidence in sorted(entries, key=lambda x: x[0]["id"])
@@ -619,6 +846,49 @@ def build_index(entries, status):
     if status.get("catalogDisabledReason"):
         out["catalogDisabledReason"] = status["catalogDisabledReason"]
     return out
+
+def index_generation(built_without_generation):
+    """The number for this content. Unchanged content keeps its number;
+    changed content takes the next one. Hand numbering is how two lists
+    end up wearing the same generation, so the tool does it."""
+    current = None
+    idx = ROOT / "index.json"
+    if idx.is_file() and not idx.is_symlink():
+        try: current = strict_json(read_capped(idx, 524288), "index.json")
+        except Exception: current = None
+    if not isinstance(current, dict): return 1, current
+    gen = current.get("catalogGeneration")
+    if not is_int(gen) or not 1 <= gen <= 1_000_000:
+        return 1, current   # first numbered list
+    sans = {k: v for k, v in current.items() if k != "catalogGeneration"}
+    return (gen if sans == built_without_generation else gen + 1), current
+
+def check_generation(current, built):
+    gen = current.get("catalogGeneration") if isinstance(current, dict) else None
+    if not is_int(gen) or not 1 <= gen <= 1_000_000:
+        err("index.json", "catalogGeneration must be an integer, 1 to 1000000. Run --write-index")
+        return
+    sans = {k: v for k, v in current.items() if k != "catalogGeneration"}
+    want = {k: v for k, v in built.items() if k != "catalogGeneration"}
+    if sans != want:
+        err("index.json", "stale or hand-edited, run python3 tools/validate.py --write-index")
+    if "--base-index" in sys.argv:
+        # Trusted base, supplied by CI. Changed content must carry a
+        # higher number, unchanged the same, and no leap that locks
+        # out the next honest publish.
+        base_path = Path(sys.argv[sys.argv.index("--base-index") + 1])
+        try: base = strict_json(read_capped(base_path, 524288), "base index")
+        except Exception as e: err("index.json", f"base index unreadable: {e}"); return
+        if not isinstance(base, dict): err("index.json", "base index is not an object"); return
+        bgen = base.get("catalogGeneration")
+        bgen = bgen if is_int(bgen) and 1 <= bgen <= 1_000_000 else 0
+        bsans = {k: v for k, v in base.items() if k != "catalogGeneration"}
+        if sans == bsans and gen != max(bgen, 1) and bgen:
+            err("index.json", "unchanged content changed its catalogGeneration")
+        if sans != bsans and gen <= bgen:
+            err("index.json", f"changed content must raise catalogGeneration above {bgen}")
+        if gen > bgen + 100:
+            err("index.json", "catalogGeneration leapt implausibly; a number is not a land grab")
 
 def main():
     try:
@@ -637,17 +907,20 @@ def main():
         for d in sorted((ROOT/"packets").glob("*")):
             if d.is_dir() and d.name not in ids:
                 err(f"packets/{d.name}", "evidence for a profile that does not exist")
+        built = build_index(entries, status)
         if "--write-index" in sys.argv and not errors:
-            (ROOT/"index.json").write_text(json.dumps(build_index(entries, status), indent=2) + "\n")
-            print(f"Wrote index.json with {len(entries)} profile(s).")
+            sans = {k: v for k, v in built.items() if k != "catalogGeneration"}
+            generation, _ = index_generation(sans)
+            built["catalogGeneration"] = generation
+            (ROOT/"index.json").write_text(json.dumps(built, indent=2) + "\n")
+            print(f"Wrote index.json, generation {generation}, with {len(entries)} profile(s).")
         if "--check-index" in sys.argv and not errors:
             idx = ROOT/"index.json"
-            if not idx.exists(): err("index.json", "missing, run --write-index")
+            if idx.is_symlink() or not idx.is_file(): err("index.json", "missing, run --write-index")
             else:
-                try: current = strict_json(idx.read_bytes(), "index.json")
+                try: current = strict_json(read_capped(idx, 524288), "index.json")
                 except Exception as e: current = None; err("index.json", f"invalid: {e}")
-                if current is not None and current != build_index(entries, status):
-                    err("index.json", "stale or hand-edited, run python3 tools/validate.py --write-index")
+                if current is not None: check_generation(current, built)
     except Exception as e:  # a crash is a failed validation, never a pass
         err("validator", f"refused on unexpected shape: {type(e).__name__}: {e}")
     if errors:

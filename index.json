@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "catalogGeneration": 1,
   "profileSchemaVersions": [
     1
   ],
@@ -13,6 +14,7 @@
       "console": "XER-02",
       "schemaVersion": 1,
       "evidenceStatus": "tested",
+      "contributor": "Steady's first rider",
       "sha256": "abe0b805e3ef780c2965630ecae4db9e5e9042a7729d19e805296afc10e81db5",
       "match": {
         "advertisedNamePrefixes": [

@@ -21,7 +21,11 @@ is a Matrix A30 with an XER-02 console, mapped on December 25, 2026.
   confirmed). Downloaded profiles are display only in the app's
   current version: no resistance, no incline, however good the evidence.
   The index carries a computed evidence status and a SHA-256 per profile;
-  contributor confidence words are not in it.
+  contributor confidence words are not in it. It also carries a monotonic
+  `catalogGeneration`, raised by the generator whenever content changes,
+  so a replayed or renumbered list cannot resurrect anything on a device,
+  and the freely chosen contributor credit, so hiding works before a
+  download.
 
 A wrong or malicious profile that somehow merged can make numbers weird.
 It cannot move a machine from a download, raise the app's limits, or
