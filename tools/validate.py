@@ -111,6 +111,13 @@ def validate(path):
             if "field" in q and q["field"] not in FIELDS: err(f, f"quirks[{i}].field unknown")
             if "scale" in q: num(f,f"quirks[{i}].scale",q["scale"],0.0001,1000)
             if "offset" in q: num(f,f"quirks[{i}].offset",q["offset"],-10000,10000)
+            if "additiveOffset" in q:
+                if q.get("type") != "fieldAtOffset": err(f, f"quirks[{i}].additiveOffset is fieldAtOffset only")
+                num(f,f"quirks[{i}].additiveOffset",q["additiveOffset"],-1000,1000)
+            if q.get("type") == "fieldAtOffset" and "width" in q:
+                if q["width"] not in (1,2,3,4): err(f, f"quirks[{i}].width must be 1 to 4")
+                if q.get("encoding") not in {"uint8","sint8","uint16le","sint16le","uint16be","sint16be","uint24le","sint24le","uint24be","sint24be","uint32le","sint32le","uint32be","sint32be"}:
+                    err(f, f"quirks[{i}].encoding unknown")
             if "note" in q: check_text(f,f"quirks[{i}].note",q["note"],200)
 
     r = p.get("ranges",{})

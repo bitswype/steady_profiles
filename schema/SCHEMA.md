@@ -50,14 +50,18 @@ Closed list. New types arrive with app updates and a golden packet test.
 - `unflaggedTrailingField` (field): field present without its flag bit.
 - `fieldNeverReports` (field): field stays zero; treat as absent.
 - `zeroMeansAbsent` (field): zero means no signal, not a reading.
-- `fieldAtOffset` (field, offset, width, encoding, scale): nonstandard layout
-  found by calibration.
+- `fieldAtOffset` (field, offset, width, encoding, scale, additiveOffset):
+  nonstandard layout found by calibration. Offset is the byte position;
+  additiveOffset (additive, optional) is a constant added after scaling,
+  for habits like zero based resistance levels. Width 1 to 4, signed
+  encodings included at width 3 (sint24le, sint24be).
 - `flagsUnreliable`: fixed layout, ignore flags.
 
 ## Fields (v1)
 
 heartRateBpm, stepsPerMin, avgStepsPerMin, strideCount, watts, avgWatts,
-cadenceRpm, speedKmh, distanceM, resistance, inclinePct, mets, energyKcal,
+cadenceRpm, speedKmh, avgSpeedKmh, distanceM, resistance, inclinePct,
+rampAngleDeg, mets, energyKcal,
 elapsedS, remainingS, elevationGainM.
 
 ## Status announcements (additive, v1)
@@ -77,3 +81,8 @@ CI replays evidence status transcripts through the claim.
 - v1, 2026-12-25: initial schema, Matrix A30 XER-02 as worked example.
 - v1, 2026-12-25: additive optional `status` announcements (2ADA incline
   and resistance). Old profiles remain valid; old apps ignore the field.
+- v1, 2026-12-25: additive optional `additiveOffset` on `fieldAtOffset`,
+  signed width 3 decodes, `avgSpeedKmh` and `rampAngleDeg` named in the
+  field list the app already knew. Old profiles remain valid; an old app
+  ignoring additiveOffset would read zero based levels one low, so
+  profiles carrying it want a current Steady.
