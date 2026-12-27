@@ -10,6 +10,11 @@ anything is sent. A GitHub issue is public the moment you post it, under
 your account, before validation or review. Credit off in the app is not
 anonymity on GitHub.
 
+What you share is two files: the profile and its evidence. Attach both to
+the issue, unedited. A maintainer files them with `tools/add_profile.py`,
+which adds the evidence hash and your credit if you asked for one, and
+refuses the pair if the packets do not back the profile.
+
 ## By hand
 
 1. Copy `profiles/matrix-a30-xer02.json` as a starting point.
@@ -36,11 +41,12 @@ raw packets CI can replay. See EVIDENCE.md.
 
 ## Schema versions
 
-Every profile carries `schemaVersion`. Current is 1. Do not invent fields:
+Every profile carries `schemaVersion`. Current is 2, and version 1
+is retired: learn the machine again in a current Steady. Do not invent fields:
 unknown required ideas are a schema discussion first (open an issue), then a
 new minor or major version per schema/SCHEMA.md. Additive optional fields may
-land in a minor revision; breaking changes get a new `schema/v2/` and old
-profiles keep working.
+land in a minor revision; breaking changes get a new folder under
+`schema/`.
 
 ## Cadence
 

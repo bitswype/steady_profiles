@@ -38,9 +38,10 @@ CI runs the validator from main against PR data, never PR code.
 index.json                 generated index: hashes, computed evidence, revocations
 status.json                maintainer only kill switch and revocations
 profiles/*.json            one profile per file, filename is the id
-schema/v1/profile.schema.json
-schema/SCHEMA.md           versioning rules, quirk vocabulary
+schema/v2/profile.schema.json
+schema/SCHEMA.md           versioning rules, data layout, quirk vocabulary
 tools/validate.py          stdlib-only validator, same checks as CI
+tools/add_profile.py       files the two files Steady shares (maintainers)
 packets/<id>/evidence.json evidence bundle, hash-bound to the profile (see EVIDENCE.md)
 ```
 
