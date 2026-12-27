@@ -114,6 +114,8 @@ def guided_cases(failures, case):
     lie("one packet copied", "distinct packets",
         lambda p, e: [s.update(packetHex=e["steps"][0]["packetHex"]) for s in e["steps"]])
     lie("low confidence", "too low to publish", lambda p, e: e.update(confidence="low"))
+    lie("more confidence than was earned", "claims more confidence",
+        lambda p, e: (p["provenance"].update(confidence="verified"), e.update(confidence="fair")))
     lie("another machine's evidence", "disagrees with the profile match", lambda p, e: e.update(modelNumber="X10"))
     lie("another profile's evidence", "profileID mismatch", lambda p, e: e.update(profileID="other-e1"))
     lie("a serial in the notes", "", lambda p, e: e["notes"].append("unit CTM123456789"))
