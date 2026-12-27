@@ -3,7 +3,15 @@ name: Validate profiles
 # come from the base branch, the PR is checked out as data only, and no
 # PR code is ever executed. A PR that edits the validator gets validated
 # by the validator already on main, which is the entire point.
+#
+# pull_request runs too, with a read-only token, on the branch's own
+# tooling. Without it a change to the validator is merged untested, and
+# this file could never have reached main: GitHub reads the target
+# trigger from the base branch, which did not have it. It is no new
+# door, since any PR can add that trigger to itself. A human still reads
+# every change under tools/ and .github/.
 on:
+  pull_request:
   pull_request_target:
   push:
     branches: [main]
@@ -13,7 +21,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Trusted base tree
+      - name: Base tree, or the branch itself on pull_request
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -29,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validator attack tests, trusted tooling
+      - name: Validator attack tests
         run: python3 tools/test_attacks.py
       - name: Community PRs touch one profile only
         if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository
@@ -39,6 +47,13 @@ jobs:
         # index.json here is the trusted base list: changed content must
         # raise catalogGeneration, unchanged must keep it, no leaps.
         run: python3 tools/validate.py --root pr-data --check-index --base-index index.json
+      - name: Validate this branch with its own tooling
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE:index.json" > /tmp/base-index.json
+          python3 tools/validate.py --check-index --base-index /tmp/base-index.json
       - name: Validate main
         if: github.event_name == 'push'
         env:
