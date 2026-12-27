@@ -20,7 +20,8 @@ QUIRKS = {"extraByteAfterFlags","fieldScale","fieldOffset","endianness",
           "fieldAtOffset","fieldWidth"}
 FIELDS = {"heartRateBpm","stepsPerMin","avgStepsPerMin","strideCount","watts",
           "avgWatts","cadenceRpm","speedKmh","distanceM","resistance",
-          "inclinePct","mets","energyKcal","elapsedS","remainingS","elevationGainM"}
+          "inclinePct","mets","energyKcal","elapsedS","remainingS","elevationGainM",
+          "avgSpeedKmh","rampAngleDeg"}
 # Standard FTMS control point opcodes, per control. Nothing else, ever.
 OPCODES = {"resistance":{"0x04"}, "incline":{"0x03"}, "power":{"0x05"},
            "heartRate":{"0x06"}, "speed":{"0x02"}}
@@ -210,7 +211,6 @@ def validate(path):
         for i,q in enumerate(quirks):
             if not isinstance(q,dict): err(f,f"quirks[{i}] must be an object"); continue
             if q.get("type") not in QUIRKS: err(f, f"quirks[{i}].type {q.get('type')!r} not in closed vocabulary")
-            if "field" in q and q["field"] not in FIELDS: err(f, f"quirks[{i}].field unknown")
             if "scale" in q: num(f,f"quirks[{i}].scale",q["scale"],0.0001,1000)
             if "offset" in q: num(f,f"quirks[{i}].offset",q["offset"],-10000,10000)
             if "additiveOffset" in q:
@@ -288,7 +288,6 @@ OFFSET_FIELDS = {"speedKmh","stepsPerMin","cadenceRpm","avgStepsPerMin","strideC
 ENCODING_WIDTHS = {"uint8":1,"sint8":1,"uint16le":2,"sint16le":2,"uint16be":2,"sint16be":2,
     "uint24le":3,"sint24le":3,"uint24be":3,"sint24be":3,"uint32le":4,"sint32le":4,
     "uint32be":4,"sint32be":4}
-ALL_FIELDS = FIELDS | {"avgSpeedKmh","rampAngleDeg"}
 
 def quirk_matrix(f, quirks):
     """The app's closed quirk matrix, mirrored. A quirk is honored only
@@ -304,7 +303,7 @@ def quirk_matrix(f, quirks):
         closed(f, f"quirks[{i}]", q, {"type","value","field","scale","offset","scope",
             "order","width","encoding","additiveOffset","packetFlags","packetLength","note"}, {"type"})
         t, field = q.get("type"), q.get("field")
-        if field is not None and field not in ALL_FIELDS:
+        if field is not None and field not in FIELDS:
             err(f, f"quirks[{i}].field unknown"); continue
         key = (t, q.get("scope") or field or "packet") if t == "endianness" else (t, field or "")
         if key in seen: err(f, f"quirks[{i}] repeats {t} for {field or 'the packet'}")
@@ -611,6 +610,149 @@ def decode_status(b, spec):
 SANITY = {"heartRateBpm":(30,230),"stepsPerMin":(0,240),"watts":(0,1500),
           "speedKmh":(0,40),"resistance":(0,100),"mets":(0,30)}
 
+def short_hex(v): return isinstance(v, str) and len(v) <= 512 and bool(re.fullmatch(r"[0-9A-Fa-f ]*", v))
+
+# What the calibration wizard asks about, the decoder's name for it, and
+# how far a reading by eye may sit from the bytes. The app's numbers.
+GUIDED_FIELDS = {"resistance":("resistance",0.6), "cadence":("stepsPerMin",3.0),
+                 "watts":("watts",5.0), "incline":("inclinePct",1.6)}
+
+def validate_guided(f, p, ev):
+    """The evidence file the app's guided calibration writes, exactly as
+    it writes it: one steady packet per step and what the rider read off
+    the console at that step. Nothing it concluded is believed. The
+    packets are decoded again under the profile and held against the
+    readings. It carries no control bytes, so a guided profile never
+    counts as tested here, only partially."""
+    closed(f, "evidence", ev, {"evidenceVersion","profileID","method","principle",
+        "simulated","confidence","dataCharacteristic","namePrefix","manufacturer",
+        "modelNumber","quirks","verifiedFields","control","incline","resistanceMax",
+        "questionsAsked","skippedReadings","recoveries","notes","steps","statusPacketHex"},
+        {"evidenceVersion","profileID","simulated","confidence","quirks","control",
+         "incline","verifiedFields","steps","statusPacketHex"})
+    privacy_scan(f, ev)
+    match = p.get("match") or {}
+    if ev.get("evidenceVersion") != 1 or not is_int(ev.get("evidenceVersion")):
+        err(f, "unknown evidenceVersion")
+    if ev.get("profileID") != p["id"]: err(f, "evidence profileID mismatch")
+    if ev.get("simulated") is not False:
+        err(f, "a simulated machine teaches nobody. Only real calibrations are published")
+    if ev.get("confidence") not in ("fair","good","high"):
+        err(f, "calibration confidence is too low to publish")
+    if (p.get("provenance") or {}).get("confidence") == "verified" and ev.get("confidence") == "fair":
+        err(f, "the profile claims more confidence than its calibration reached")
+    if ev.get("quirks") != (p.get("data") or {}).get("quirks", []):
+        err(f, "the profile's quirks are not the ones this calibration found")
+    if str(ev.get("dataCharacteristic","")).upper() != str(match.get("dataCharacteristic","")).upper():
+        err(f, "evidence dataCharacteristic disagrees with the profile")
+    for evk, mk in (("manufacturer","manufacturerName"), ("modelNumber","modelNumber")):
+        if str(ev.get(evk) or "").lower()[:40] != str(match.get(mk) or "").lower():
+            err(f, f"evidence {evk} disagrees with the profile match")
+    for k, count, limit in (("notes",64,400), ("recoveries",64,400)):
+        items = ev.get(k) or []
+        if not isinstance(items, list) or len(items) > count: err(f, f"{k} must be a list of at most {count}"); continue
+        for i, x in enumerate(items):
+            texts = [x] if k == "notes" else list(x.values()) if isinstance(x, dict) else [None]
+            if k == "recoveries": closed(f, f"recoveries[{i}]", x, {"stepID","kind","field","copy"})
+            for t in texts: check_text(f, f"{k}[{i}]", t, limit)
+    for k in ("questionsAsked","skippedReadings"):
+        if k in ev and (not is_int(ev[k]) or not 0 <= ev[k] <= 1000): err(f, f"{k} must be a small count")
+    if ev.get("resistanceMax") is not None: num(f, "resistanceMax", ev["resistanceMax"], 0, 100)
+    if ev.get("principle") is not None: check_text(f, "principle", ev["principle"], 200)
+    if closed(f, "incline", ev.get("incline"), {"source","unit","maximum"}, {"source"}):
+        if ev["incline"].get("source") not in ("data","status","none","unverified"): err(f, "incline.source unknown")
+        if ev["incline"].get("unit") is not None: check_text(f, "incline.unit", ev["incline"]["unit"], 32)
+        if ev["incline"].get("maximum") is not None: num(f, "incline.maximum", ev["incline"]["maximum"], 0, 100)
+    verified_fields = ev.get("verifiedFields")
+    if closed(f, "verifiedFields", verified_fields, set(GUIDED_FIELDS)):
+        for k, x in verified_fields.items():
+            if closed(f, f"verifiedFields.{k}", x, {"verified","cases","inliers","method"}, {"verified"}):
+                if x.get("method") is not None: check_text(f, f"verifiedFields.{k}.method", x["method"], 200)
+    else: verified_fields = {}
+
+    steps = ev.get("steps")
+    if not isinstance(steps, list) or len(steps) > 64: err(f, "steps must be a list of at most 64"); steps = []
+    distinct, moving, levels, answers = set(), 0, set(), {k: [] for k in GUIDED_FIELDS}
+    for i, st in enumerate(steps):
+        if not closed(f, f"steps[{i}]", st, {"id","readings","characteristic","packetHex","packets"},
+                      {"id","readings"}): continue
+        check_text(f, f"steps[{i}].id", st.get("id"), 64)
+        readings = st.get("readings")
+        if not closed(f, f"steps[{i}].readings", readings, set(GUIDED_FIELDS)): continue
+        if not all(is_num(v) and 0 <= v <= 2000 for v in readings.values()):
+            err(f, f"steps[{i}] has a reading no console shows"); continue
+        for v in [readings["incline"]] if "incline" in readings else []: answers["incline"].append((v, None))
+        if st.get("packetHex") is None: continue
+        if str(st.get("characteristic","")).upper() != str(match.get("dataCharacteristic","")).upper():
+            err(f, f"steps[{i}] packet is from another characteristic"); continue
+        try:
+            if not short_hex(st["packetHex"]): raise ValueError("not short hex")
+            b = bytes.fromhex(st["packetHex"].replace(" ", ""))
+            vals = decode_cross_trainer(b, p["data"].get("quirks", []))
+        except Exception as e: err(f, f"steps[{i}] does not decode: {e}"); continue
+        distinct.add(b)
+        if (vals.get("stepsPerMin") or 0) >= 25 or (vals.get("watts") or 0) >= 20: moving += 1
+        if vals.get("resistance") is not None: levels.add(round(vals["resistance"], 1))
+        for k, (lo, hi) in SANITY.items():
+            if vals.get(k) is not None and not lo <= vals[k] <= hi:
+                err(f, f"steps[{i}] {k}={vals[k]} fails sanity {lo} to {hi}")
+        for k, v in readings.items():
+            got = vals.get(GUIDED_FIELDS[k][0])
+            if k == "incline": answers[k][-1] = (v, got)
+            else: answers[k].append((v, got))
+    if len(distinct) < 6: err(f, f"evidence needs at least 6 distinct packets, has {len(distinct)}")
+    if moving < 3: err(f, "evidence needs at least 3 moving packets")
+    if len(levels) < 2: err(f, "resistance never changed in the packets, so nothing was learned about it")
+
+    # Riders misread a console now and then, so one odd answer in four is
+    # a person. More than that is a profile that does not read the machine.
+    def agree(pairs, limit):
+        good = [w for w, got in pairs if got is not None and abs(got - w) <= limit(w)]
+        return good, len(pairs) - len(good) <= len(pairs) // 4
+    spec = (p.get("status") or {}).get("incline")
+    announced = []
+    heard = ev.get("statusPacketHex")
+    if not isinstance(heard, list) or len(heard) > 120 or not all(short_hex(x) for x in heard):
+        err(f, "statusPacketHex must be a list of at most 120 short hex strings"); heard = []
+    for x in heard:
+        try: value = decode_status(bytes.fromhex(x.replace(" ", "")), spec)
+        except Exception: value = None
+        if value is not None: announced.append(value)
+    if (p.get("status") or {}).get("resistance"):
+        err(f, "guided calibration does not prove resistance announcements")
+    if spec:
+        limit = GUIDED_FIELDS["incline"][1]
+        asked = {w for w, _ in answers["incline"]}
+        proven = {w for w in asked if any(abs(a - w) <= limit for a in announced)}
+        if len(proven) < 2 or len(proven) < len(asked):
+            err(f, "status announcements do not carry the inclines the rider read")
+    for k, (_, tolerance) in GUIDED_FIELDS.items():
+        pairs = answers[k]
+        if k == "incline": pairs = [x for x in pairs if x[1] is not None]
+        good, ok = agree(pairs, lambda w: max(tolerance, abs(w) * 0.05) if k == "watts" else tolerance)
+        if not ok:
+            err(f, f"{k}: only {len(good)} of {len(pairs)} console readings match the packets under this profile")
+        if (verified_fields.get(k) or {}).get("verified") is True and not good and not (k == "incline" and spec):
+            err(f, f"{k} is called verified and no reading in the evidence shows it")
+    if (verified_fields.get("resistance") or {}).get("verified") is not True:
+        err(f, "resistance was not verified, and a profile without it is not worth publishing")
+
+    c = ev.get("control")
+    closed(f, "control", c, {"characteristic","works","verified","determined","encoding","verifiedBy","note"})
+    c = c if isinstance(c, dict) else {}
+    for k in ("characteristic","encoding","verifiedBy","note"):
+        if c.get(k) is not None: check_text(f, f"control.{k}", c[k], 400)
+    claims = p.get("control") or {}
+    if claims.get("incline"): err(f, "guided calibration never proves incline control")
+    claim = claims.get("resistance")
+    if not claim: return "readOnly"
+    want = {"tenths": 10, "whole": 1}.get(c.get("encoding"))
+    if not (c.get("works") is True and c.get("verified") is True) or want is None \
+            or claim.get("scale", 1) != want or claim.get("encoding") != "sint16le" \
+            or str(c.get("characteristic","")).upper() != "2AD9":
+        err(f, "the control claim is not the one this calibration verified")
+    return "partiallyTested"
+
 def validate_evidence(p):
     """Returns the computed evidence status. Contributor confidence
     never enters it: packets that replay, control bytes that recompute
@@ -633,6 +775,9 @@ def validate_evidence(p):
     try: ev = strict_json(raw, f)
     except Exception as e: err(f, f"invalid evidence JSON: {e}"); return "readOnly"
     if not isinstance(ev, dict): err(f, "evidence must be an object"); return "readOnly"
+    if (pr.get("method") == "guided") != (ev.get("method") == "guided"):
+        err(f, "profile and evidence disagree about guided calibration"); return "readOnly"
+    if ev.get("method") == "guided": return validate_guided(f, p, ev)
     closed(f, "evidence", ev, {"evidenceVersion","profileId","method","app",
         "machineReported","fingerprint","reads","decodeGuess","dataPackets",
         "calibrationAnswers","controlTests","statusTranscripts","decodedExamples","notes"})
@@ -649,8 +794,7 @@ def validate_evidence(p):
                 if k == "tSeconds" and (not is_num(v) or not 0 <= v <= 86400):
                     err(f, f"{path}.tSeconds must be relative seconds")
                 if k in ("hex","sent","response","status","rawHex") and v is not None:
-                    if not isinstance(v, str) or len(v) > 512 or not re.fullmatch(r"[0-9A-Fa-f ]*", v):
-                        err(f, f"{path}.{k} must be short hex")
+                    if not short_hex(v): err(f, f"{path}.{k} must be short hex")
                 bounds(v, f"{path}.{k}")
         elif isinstance(x, list):
             if len(x) > 256: err(f, f"{path} over 256 items")
@@ -703,7 +847,7 @@ def validate_evidence(p):
         expect = pk.get("expect") or {}
         if not isinstance(expect, dict): err(f, f"dataPackets[{i}].expect must be an object"); continue
         for k, want in expect.items():
-            if k not in FIELDS | {"avgSpeedKmh","avgWatts","strideCount","energyKcal","remainingS","distanceM","elapsedS"}:
+            if k not in FIELDS:
                 err(f, f"dataPackets[{i}].expect.{k} is not a known field"); continue
             if not is_num(want) or vals.get(k) is None or abs(vals[k]-want) > 0.51:
                 err(f, f"dataPackets[{i}] {k} decoded {vals.get(k)}, evidence claims {want!r}")
