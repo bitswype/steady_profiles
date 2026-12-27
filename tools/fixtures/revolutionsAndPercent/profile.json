@@ -1,0 +1,70 @@
+{
+  "control" : {
+    "controlPoint" : "2AD9",
+    "requestControl" : true,
+    "resistance" : {
+      "encoding" : "sint16le",
+      "note" : "Verified in decoded data during guided calibration, not by indication. Opcode 04 whole on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+      "opcode" : "0x04",
+      "scale" : 1,
+      "verified" : true
+    }
+  },
+  "data" : {
+    "quirks" : [
+      {
+        "field" : "resistance",
+        "scale" : 0.020000000000000004,
+        "type" : "fieldScale"
+      },
+      {
+        "field" : "stepsPerMin",
+        "scale" : 0.2,
+        "type" : "fieldScale"
+      },
+      {
+        "field" : "avgStepsPerMin",
+        "scale" : 0.2,
+        "type" : "fieldScale"
+      }
+    ],
+    "standard" : "ftms-cross-trainer"
+  },
+  "id" : "nordform-x9-simulated-learned",
+  "machineType" : "elliptical",
+  "manufacturer" : "Nordform",
+  "match" : {
+    "advertisedNamePrefixes" : [
+      "NORD"
+    ],
+    "dataCharacteristic" : "2ACE",
+    "manufacturerName" : "Nordform",
+    "modelNumber" : "X9",
+    "services" : [
+      "1826"
+    ]
+  },
+  "model" : "X9",
+  "name" : "Nordform X9",
+  "provenance" : {
+    "confidence" : "verified",
+    "date" : "2026-12-27",
+    "method" : "guided",
+    "notes" : "Simulated mystery machine, not a real ride. Guided calibration in Steady, confidence good. resistance sent in whole levels, not tenths; steps per minute scaled by 0.2."
+  },
+  "ranges" : {
+    "incline" : {
+      "max" : 15,
+      "min" : 0,
+      "source" : "guided calibration, incline via data",
+      "unit" : "grade"
+    },
+    "resistance" : {
+      "max" : 20,
+      "min" : 1,
+      "source" : "guided calibration, agreed maximum",
+      "step" : 1
+    }
+  },
+  "schemaVersion" : 2
+}

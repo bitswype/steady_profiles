@@ -1,0 +1,168 @@
+{
+  "confidence" : "good",
+  "control" : {
+    "characteristic" : "2AD9",
+    "determined" : true,
+    "encoding" : "tenths",
+    "note" : "Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+    "verified" : true,
+    "verifiedBy" : "resistance transition",
+    "works" : true
+  },
+  "dataCharacteristic" : "2ACE",
+  "evidenceVersion" : 1,
+  "incline" : {
+    "maximum" : 100,
+    "source" : "data",
+    "unit" : "percentTravel"
+  },
+  "manufacturer" : "ApexFit",
+  "method" : "guided",
+  "modelNumber" : "E500",
+  "namePrefix" : "APEX",
+  "notes" : [
+    "Auto starting point: standard FTMS.",
+    "Confirmed at baseline and not asked again: cadence, resistance, watts. Cadence and watts were confirmed at one operating point.",
+    "Watts verified against the console display. A console that flatters watts in both places cannot be caught here, only by physiology.",
+    "Control whole on 2AD9 landed at 1, not 8.",
+    "Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+    "Confidence capped at good: watts not verified at distinct values, cadence confirmed at one point only."
+  ],
+  "principle" : "trust but verify, recovery without blame",
+  "profileID" : "apexfit-e500-simulated-learned",
+  "questionsAsked" : 11,
+  "quirks" : [
+
+  ],
+  "recoveries" : [
+    {
+      "copy" : "The packets are telling a steadier story, so we will go with them.",
+      "field" : "resistance",
+      "kind" : "encoding_retry",
+      "stepID" : "control"
+    }
+  ],
+  "resistanceMax" : 20,
+  "simulated" : true,
+  "skippedReadings" : 0,
+  "statusPacketHex" : [
+    "07 28 00",
+    "07 C8 00",
+    "07 C8 00",
+    "06 2C 01",
+    "07 28 00",
+    "06 8A 02",
+    "07 28 00",
+    "06 E8 03",
+    "07 28 00",
+    "06 E8 03",
+    "07 28 00",
+    "06 00 00",
+    "07 28 00",
+    "07 28 00",
+    "07 0A 00",
+    "07 28 00",
+    "07 50 00",
+    "07 28 00"
+  ],
+  "steps" : [
+    {
+      "characteristic" : "2ACE",
+      "id" : "baseline",
+      "packetHex" : "CC 21 00 8A 02 12 00 00 64 00 64 00 00 00 00 00 28 00 46 00 0A 00",
+      "packets" : 12,
+      "readings" : {
+
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_max",
+      "packetHex" : "CC 21 00 C7 01 1E 00 00 46 00 59 00 00 00 00 00 C8 00 9A 00 13 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 20
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_max_confirm",
+      "packetHex" : "CC 21 00 C7 01 29 00 00 46 00 53 00 00 00 00 00 C8 00 9A 00 1C 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 20
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_1",
+      "packetHex" : "CC 21 00 49 02 32 00 00 5A 00 53 00 2C 01 00 00 28 00 3E 00 22 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 30
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_2",
+      "packetHex" : "CC 21 00 49 02 3C 00 00 5A 00 54 00 8A 02 00 00 28 00 3E 00 28 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 65
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_max",
+      "packetHex" : "CC 21 00 08 02 45 00 00 50 00 54 00 E8 03 00 00 28 00 35 00 2E 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 100
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_max_confirm",
+      "packetHex" : "CC 21 00 08 02 4E 00 00 50 00 53 00 E8 03 00 00 28 00 35 00 34 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 100
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "control_base",
+      "packetHex" : "CC 21 00 8A 02 62 00 00 64 00 55 00 00 00 00 00 28 00 46 00 40 00",
+      "packets" : 9,
+      "readings" : {
+
+      }
+    }
+  ],
+  "verifiedFields" : {
+    "cadence" : {
+      "cases" : 1,
+      "inliers" : 1,
+      "method" : "sane layout, asked-for number, and console all agreed at one baseline point",
+      "verified" : false
+    },
+    "incline" : {
+      "cases" : 4,
+      "inliers" : 4,
+      "method" : "standard layout",
+      "verified" : true
+    },
+    "resistance" : {
+      "cases" : 2,
+      "inliers" : 2,
+      "method" : "console and packets agreed at the easy level and at the agreed maximum",
+      "verified" : true
+    },
+    "watts" : {
+      "cases" : 1,
+      "inliers" : 1,
+      "method" : "sane layout, asked-for number, and console all agreed at one baseline point",
+      "verified" : false
+    }
+  }
+}

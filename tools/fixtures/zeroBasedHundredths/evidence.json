@@ -1,0 +1,261 @@
+{
+  "confidence" : "high",
+  "control" : {
+    "characteristic" : "2AD9",
+    "determined" : true,
+    "encoding" : "tenths",
+    "note" : "Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+    "verified" : true,
+    "verifiedBy" : "resistance transition",
+    "works" : true
+  },
+  "dataCharacteristic" : "2ACE",
+  "evidenceVersion" : 1,
+  "incline" : {
+    "maximum" : 100,
+    "source" : "status",
+    "unit" : "percentTravel"
+  },
+  "manufacturer" : "Paleo",
+  "method" : "guided",
+  "modelNumber" : "Stride",
+  "namePrefix" : "PALE",
+  "notes" : [
+    "Auto starting point: standard FTMS.",
+    "Watts verified against the console display. A console that flatters watts in both places cannot be caught here, only by physiology.",
+    "Incline data stays zero. Status packets announce the real incline.",
+    "Control whole on 2AD9 landed at 1, not 6.",
+    "Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+    "Console max is 24. The range characteristic claimed 10."
+  ],
+  "principle" : "trust but verify, recovery without blame",
+  "profileID" : "paleo-stride-simulated-learned",
+  "questionsAsked" : 26,
+  "quirks" : [
+    {
+      "additiveOffset" : 1,
+      "encoding" : "uint16le",
+      "field" : "resistance",
+      "offset" : 16,
+      "packetFlags" : 8652,
+      "packetLength" : 22,
+      "scale" : 0.1,
+      "type" : "fieldAtOffset",
+      "width" : 2
+    },
+    {
+      "field" : "stepsPerMin",
+      "scale" : 0.01,
+      "type" : "fieldScale"
+    },
+    {
+      "field" : "avgStepsPerMin",
+      "scale" : 0.01,
+      "type" : "fieldScale"
+    },
+    {
+      "field" : "inclinePct",
+      "type" : "fieldNeverReports"
+    }
+  ],
+  "recoveries" : [
+    {
+      "copy" : "The packets are telling a steadier story, so we will go with them.",
+      "field" : "resistance",
+      "kind" : "encoding_retry",
+      "stepID" : "control"
+    }
+  ],
+  "resistanceMax" : 24,
+  "simulated" : true,
+  "skippedReadings" : 0,
+  "statusPacketHex" : [
+    "07 14 00",
+    "07 14 00",
+    "07 32 00",
+    "07 46 00",
+    "07 F0 00",
+    "07 F0 00",
+    "07 14 00",
+    "07 14 00",
+    "07 14 00",
+    "06 2C 01",
+    "07 14 00",
+    "06 8A 02",
+    "07 14 00",
+    "06 E8 03",
+    "07 14 00",
+    "06 E8 03",
+    "07 14 00",
+    "06 00 00",
+    "07 14 00",
+    "07 14 00",
+    "07 0A 00",
+    "07 14 00",
+    "07 3C 00",
+    "07 14 00"
+  ],
+  "steps" : [
+    {
+      "characteristic" : "2ACE",
+      "id" : "baseline",
+      "packetHex" : "CC 21 00 8A 02 12 00 00 10 27 10 27 00 00 00 00 0A 00 31 00 0A 00",
+      "packets" : 12,
+      "readings" : {
+
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_1",
+      "packetHex" : "CC 21 00 8A 02 22 00 00 10 27 10 27 00 00 00 00 0A 00 31 00 13 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 2,
+        "watts" : 49
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_2",
+      "packetHex" : "CC 21 00 8A 02 32 00 00 10 27 10 27 00 00 00 00 28 00 50 00 1C 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 5,
+        "watts" : 80
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_3",
+      "packetHex" : "CC 21 00 8A 02 42 00 00 10 27 10 27 00 00 00 00 3C 00 65 00 25 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 7,
+        "watts" : 101
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_max",
+      "packetHex" : "CC 21 00 C7 01 4D 00 00 58 1B 80 25 00 00 00 00 E6 00 B6 00 2D 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 24
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "resistance_max_confirm",
+      "packetHex" : "CC 21 00 C7 01 5A 00 00 58 1B A7 23 00 00 00 00 E6 00 B6 00 37 00",
+      "packets" : 9,
+      "readings" : {
+        "resistance" : 24
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "cadence_1",
+      "packetHex" : "CC 21 00 49 02 65 00 00 28 23 58 23 00 00 00 00 0A 00 2B 00 3E 00",
+      "packets" : 7,
+      "readings" : {
+        "cadence" : 90,
+        "resistance" : 2,
+        "watts" : 43
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "cadence_2",
+      "packetHex" : "CC 21 00 EC 02 77 00 00 EC 2C 49 24 00 00 00 00 0A 00 3A 00 47 00",
+      "packets" : 7,
+      "readings" : {
+        "cadence" : 115,
+        "resistance" : 2,
+        "watts" : 58
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "cadence_3",
+      "packetHex" : "CC 21 00 8E 03 83 00 00 B0 36 7F 25 00 00 00 00 0A 00 49 00 4C 00",
+      "packets" : 7,
+      "readings" : {
+        "cadence" : 140,
+        "resistance" : 2,
+        "watts" : 73
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_1",
+      "packetHex" : "CC 21 00 49 02 8F 00 00 28 23 CD 25 00 00 00 00 0A 00 2B 00 52 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 30
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_2",
+      "packetHex" : "CC 21 00 49 02 99 00 00 28 23 9F 25 00 00 00 00 0A 00 2B 00 58 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 65
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_max",
+      "packetHex" : "CC 21 00 08 02 A2 00 00 40 1F 4C 25 00 00 00 00 0A 00 25 00 5E 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 100
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "incline_max_confirm",
+      "packetHex" : "CC 21 00 08 02 AC 00 00 40 1F E1 24 00 00 00 00 0A 00 25 00 65 00",
+      "packets" : 6,
+      "readings" : {
+        "incline" : 100
+      }
+    },
+    {
+      "characteristic" : "2ACE",
+      "id" : "control_base",
+      "packetHex" : "CC 21 00 8A 02 BF 00 00 10 27 EB 24 00 00 00 00 0A 00 31 00 70 00",
+      "packets" : 9,
+      "readings" : {
+
+      }
+    }
+  ],
+  "verifiedFields" : {
+    "cadence" : {
+      "cases" : 3,
+      "inliers" : 3,
+      "method" : "rescaled x0.0",
+      "verified" : true
+    },
+    "incline" : {
+      "cases" : 4,
+      "inliers" : 4,
+      "method" : "status packets bound to their steps, distinct targets",
+      "verified" : true
+    },
+    "resistance" : {
+      "cases" : 8,
+      "inliers" : 8,
+      "method" : "found at offset 16",
+      "verified" : true
+    },
+    "watts" : {
+      "cases" : 6,
+      "inliers" : 6,
+      "method" : "standard layout",
+      "verified" : true
+    }
+  }
+}

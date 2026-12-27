@@ -1,0 +1,56 @@
+{
+  "control" : {
+    "controlPoint" : "2AD9",
+    "requestControl" : true,
+    "resistance" : {
+      "encoding" : "sint16le",
+      "note" : "Verified in decoded data during guided calibration, not by indication. Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+      "opcode" : "0x04",
+      "scale" : 10,
+      "verified" : true
+    }
+  },
+  "data" : {
+    "quirks" : [
+
+    ],
+    "standard" : "ftms-cross-trainer"
+  },
+  "id" : "apexfit-e500-simulated-learned",
+  "machineType" : "elliptical",
+  "manufacturer" : "ApexFit",
+  "match" : {
+    "advertisedNamePrefixes" : [
+      "APEX"
+    ],
+    "dataCharacteristic" : "2ACE",
+    "manufacturerName" : "ApexFit",
+    "modelNumber" : "E500",
+    "services" : [
+      "1826"
+    ]
+  },
+  "model" : "E500",
+  "name" : "ApexFit E500",
+  "provenance" : {
+    "confidence" : "verified",
+    "date" : "2026-12-27",
+    "method" : "guided",
+    "notes" : "Simulated mystery machine, not a real ride. Guided calibration in Steady, confidence good. a standard FTMS layout, no sins found."
+  },
+  "ranges" : {
+    "incline" : {
+      "max" : 100,
+      "min" : 0,
+      "source" : "guided calibration, incline via data",
+      "unit" : "percentTravel"
+    },
+    "resistance" : {
+      "max" : 20,
+      "min" : 1,
+      "source" : "guided calibration, agreed maximum",
+      "step" : 1
+    }
+  },
+  "schemaVersion" : 2
+}

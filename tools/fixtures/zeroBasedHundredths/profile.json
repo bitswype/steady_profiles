@@ -1,0 +1,91 @@
+{
+  "control" : {
+    "controlPoint" : "2AD9",
+    "requestControl" : true,
+    "resistance" : {
+      "encoding" : "sint16le",
+      "note" : "Verified in decoded data during guided calibration, not by indication. Opcode 04 tenths on 2AD9 moved decoded resistance from a fresh easy baseline to the ask and settled there.",
+      "opcode" : "0x04",
+      "scale" : 10,
+      "verified" : true
+    }
+  },
+  "data" : {
+    "quirks" : [
+      {
+        "additiveOffset" : 1,
+        "encoding" : "uint16le",
+        "field" : "resistance",
+        "offset" : 16,
+        "packetFlags" : 8652,
+        "packetLength" : 22,
+        "scale" : 0.1,
+        "type" : "fieldAtOffset",
+        "width" : 2
+      },
+      {
+        "field" : "stepsPerMin",
+        "scale" : 0.01,
+        "type" : "fieldScale"
+      },
+      {
+        "field" : "avgStepsPerMin",
+        "scale" : 0.01,
+        "type" : "fieldScale"
+      },
+      {
+        "field" : "inclinePct",
+        "type" : "fieldNeverReports"
+      }
+    ],
+    "standard" : "ftms-cross-trainer"
+  },
+  "id" : "paleo-stride-simulated-learned",
+  "machineType" : "elliptical",
+  "manufacturer" : "Paleo",
+  "match" : {
+    "advertisedNamePrefixes" : [
+      "PALE"
+    ],
+    "dataCharacteristic" : "2ACE",
+    "manufacturerName" : "Paleo",
+    "modelNumber" : "Stride",
+    "services" : [
+      "1826"
+    ]
+  },
+  "model" : "Stride",
+  "name" : "Paleo Stride",
+  "provenance" : {
+    "confidence" : "verified",
+    "date" : "2026-12-27",
+    "method" : "guided",
+    "notes" : "Simulated mystery machine, not a real ride. Guided calibration in Steady, confidence high. resistance at a nonstandard offset; steps per minute scaled by 0.0; inclinePct never actually reported."
+  },
+  "ranges" : {
+    "incline" : {
+      "max" : 100,
+      "min" : 0,
+      "source" : "guided calibration, incline via status",
+      "unit" : "percentTravel"
+    },
+    "resistance" : {
+      "max" : 24,
+      "min" : 1,
+      "source" : "guided calibration, agreed maximum",
+      "step" : 1
+    }
+  },
+  "schemaVersion" : 2,
+  "status" : {
+    "characteristic" : "2ADA",
+    "incline" : {
+      "encoding" : "sint16le",
+      "note" : "Data never reports incline. Status announced it during guided calibration.",
+      "opcode" : "0x06",
+      "scale" : 10,
+      "unit" : "percentTravel",
+      "verified" : true
+    }
+  }
+}

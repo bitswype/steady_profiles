@@ -1,0 +1,71 @@
+{
+  "control" : {
+
+  },
+  "data" : {
+    "quirks" : [
+      {
+        "type" : "extraByteAfterFlags",
+        "value" : 1
+      },
+      {
+        "encoding" : "uint16le",
+        "field" : "resistance",
+        "offset" : 19,
+        "packetFlags" : 8652,
+        "packetLength" : 23,
+        "scale" : 0.1,
+        "type" : "fieldAtOffset",
+        "width" : 2
+      },
+      {
+        "encoding" : "uint16le",
+        "field" : "watts",
+        "offset" : 17,
+        "packetFlags" : 8652,
+        "packetLength" : 23,
+        "scale" : 1,
+        "type" : "fieldAtOffset",
+        "width" : 2
+      }
+    ],
+    "standard" : "ftms-cross-trainer"
+  },
+  "id" : "kestrel-motion-7-simulated-learned",
+  "machineType" : "elliptical",
+  "manufacturer" : "Kestrel",
+  "match" : {
+    "advertisedNamePrefixes" : [
+      "KEST"
+    ],
+    "dataCharacteristic" : "2ACD",
+    "manufacturerName" : "Kestrel",
+    "modelNumber" : "Motion 7",
+    "services" : [
+      "1826"
+    ]
+  },
+  "model" : "Motion 7",
+  "name" : "Kestrel Motion 7",
+  "provenance" : {
+    "confidence" : "verified",
+    "date" : "2026-12-27",
+    "method" : "guided",
+    "notes" : "Simulated mystery machine, not a real ride. Guided calibration in Steady, confidence good. an extra byte after the flags; resistance at a nonstandard offset; watts at a nonstandard offset."
+  },
+  "ranges" : {
+    "incline" : {
+      "max" : 100,
+      "min" : 0,
+      "source" : "guided calibration, incline via data",
+      "unit" : "percentTravel"
+    },
+    "resistance" : {
+      "max" : 20,
+      "min" : 1,
+      "source" : "guided calibration, agreed maximum",
+      "step" : 1
+    }
+  },
+  "schemaVersion" : 2
+}
