@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Steady machine profile v2",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "machineType",
+    "manufacturer",
+    "model",
+    "match",
+    "data",
+    "ranges",
+    "control",
+    "provenance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^(?!self-check)[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "minLength": 3
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "machineType": {
+      "enum": [
+        "elliptical"
+      ]
+    },
+    "manufacturer": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "model": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "console": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 40
+    },
+    "match": {
+      "type": "object"
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "standard": {
+          "enum": [
+            "ftms-cross-trainer"
+          ]
+        },
+        "quirks": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "extraByteAfterFlags",
+                  "fieldScale",
+                  "fieldOffset",
+                  "endianness",
+                  "unflaggedTrailingField",
+                  "fieldNeverReports",
+                  "zeroMeansAbsent",
+                  "fieldAtOffset",
+                  "fieldWidth"
+                ]
+              },
+              "field": {
+                "enum": [
+                  "heartRateBpm",
+                  "stepsPerMin",
+                  "avgStepsPerMin",
+                  "strideCount",
+                  "watts",
+                  "avgWatts",
+                  "cadenceRpm",
+                  "speedKmh",
+                  "avgSpeedKmh",
+                  "distanceM",
+                  "resistance",
+                  "inclinePct",
+                  "rampAngleDeg",
+                  "mets",
+                  "energyKcal",
+                  "elapsedS",
+                  "remainingS",
+                  "elevationGainM"
+                ]
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "scale": {
+                "type": "number",
+                "minimum": 0.0001,
+                "maximum": 100
+              },
+              "offset": {
+                "type": "number",
+                "minimum": -1000,
+                "maximum": 1000
+              },
+              "scope": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "order": {
+                "enum": [
+                  "little",
+                  "big",
+                  "le",
+                  "be"
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "encoding": {
+                "enum": [
+                  "uint8",
+                  "sint8",
+                  "uint16le",
+                  "sint16le",
+                  "uint16be",
+                  "sint16be",
+                  "uint24le",
+                  "sint24le",
+                  "uint24be",
+                  "sint24be",
+                  "uint32le",
+                  "sint32le",
+                  "uint32be",
+                  "sint32be"
+                ]
+              },
+              "additiveOffset": {
+                "type": "number",
+                "minimum": -1000,
+                "maximum": 1000
+              },
+              "packetFlags": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535,
+                "description": "fieldAtOffset only, required there: the low 16 bits of the FTMS flags the offset was calibrated against. Bit 15, direction of movement, is ignored when matching."
+              },
+              "packetLength": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 68,
+                "description": "fieldAtOffset only, required there: the exact packet length. On any other layout the field is refused, never read from a neighbour."
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "type"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "fieldAtOffset"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "field",
+                    "offset",
+                    "width",
+                    "encoding",
+                    "scale",
+                    "packetFlags",
+                    "packetLength"
+                  ],
+                  "properties": {
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 3,
+                      "maximum": 64
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "fieldWidth"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "field",
+                    "width"
+                  ],
+                  "properties": {
+                    "field": {
+                      "const": "resistance"
+                    },
+                    "width": {
+                      "const": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "ranges": {
+      "type": "object"
+    },
+    "control": {
+      "type": "object"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "confidence": {
+          "enum": [
+            "verified",
+            "community",
+            "guessed"
+          ]
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "description": "Verified Fitness Machine Status (2ADA) announcements. incline opcode 0x06, resistance 0x07, closed encodings, raw divided by scale.",
+      "properties": {
+        "characteristic": {
+          "const": "2ADA"
+        },
+        "incline": {
+          "type": "object"
+        },
+        "resistance": {
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$comment": "Closed shape. Authoritative checks live in tools/validate.py, stdlib only, same in CI, run from main against PR data. The validator mirrors the app: published Cross Trainer Data layout, and the same quirk matrix. Downloaded profiles are display only in the current app."
+}

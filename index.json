@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "catalogGeneration": 1,
+  "catalogGeneration": 2,
   "profileSchemaVersions": [
-    1
+    2
   ],
   "profiles": [
     {
@@ -12,10 +12,10 @@
       "manufacturer": "Matrix",
       "model": "A30",
       "console": "XER-02",
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "evidenceStatus": "tested",
       "contributor": "Steady's first rider",
-      "sha256": "abe0b805e3ef780c2965630ecae4db9e5e9042a7729d19e805296afc10e81db5",
+      "sha256": "8050fcf0e6dd79204c5898ddbdef91b58a6a6125abbf626962fe4982ee1f512c",
       "match": {
         "advertisedNamePrefixes": [
           "CTM"
