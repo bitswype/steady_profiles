@@ -24,34 +24,8 @@
   "data": {
     "quirks": [
       {
-        "type": "extraByteAfterFlags",
-        "value": 0
-      },
-      {
-        "field": "stepsPerMin",
-        "note": "Whole steps/min, not the standard tenths.",
-        "scale": 1,
-        "type": "fieldScale"
-      },
-      {
-        "field": "avgStepsPerMin",
-        "scale": 1,
-        "type": "fieldScale"
-      },
-      {
-        "field": "strideCount",
-        "note": "Sent as count x10.",
-        "scale": 0.1,
-        "type": "fieldScale"
-      },
-      {
-        "field": "remainingS",
-        "note": "Remaining time is sent without flag bit 15.",
-        "type": "unflaggedTrailingField"
-      },
-      {
-        "field": "inclinePct",
-        "note": "Incline fields in data stay zero through all changes. Status announces it instead.",
+        "field": "elevationGainM",
+        "note": "Flagged and always zero, through every incline change. Incline itself is not in the data at all: its flag is off, and status announces it instead.",
         "type": "fieldNeverReports"
       },
       {
@@ -106,7 +80,7 @@
     },
     "speed": null
   },
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "status": {
     "characteristic": "2ADA",
     "incline": {

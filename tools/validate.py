@@ -10,10 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 if "--root" in sys.argv:  # trusted validator, untrusted data tree
     ROOT = Path(sys.argv[sys.argv.index("--root") + 1]).resolve()
-KNOWN_VERSIONS = {1}
+# Version 1 described a data layout that was not the published one: two
+# flag bytes where there are three, and every field after steps one bit
+# off. The same words mean other bytes there, so it is retired, not
+# translated. Steady refuses it for the same reason.
+KNOWN_VERSIONS = {2}
 QUIRKS = {"extraByteAfterFlags","fieldScale","fieldOffset","endianness",
           "unflaggedTrailingField","fieldNeverReports","zeroMeansAbsent",
-          "fieldAtOffset","flagsUnreliable"}
+          "fieldAtOffset","fieldWidth"}
 FIELDS = {"heartRateBpm","stepsPerMin","avgStepsPerMin","strideCount","watts",
           "avgWatts","cadenceRpm","speedKmh","distanceM","resistance",
           "inclinePct","mets","energyKcal","elapsedS","remainingS","elevationGainM"}
@@ -158,7 +162,11 @@ def validate(path):
     if not isinstance(p, dict): err(f, "top level must be an object"); return None
 
     v = p.get("schemaVersion")
-    if v not in KNOWN_VERSIONS:
+    if v == 1 and is_int(v):
+        err(f, "schemaVersion 1 is retired: it read the standard data layout wrong. "
+               "Learn the machine again in a current Steady and share that profile.")
+        return None
+    if not is_int(v) or v not in KNOWN_VERSIONS:
         err(f, f"schemaVersion {v!r} unknown here (known: {sorted(KNOWN_VERSIONS)}). "
                "A newer Steady or validator may know it; refusing cleanly.")
         return None
@@ -296,8 +304,6 @@ def quirk_matrix(f, quirks):
         closed(f, f"quirks[{i}]", q, {"type","value","field","scale","offset","scope",
             "order","width","encoding","additiveOffset","packetFlags","packetLength","note"}, {"type"})
         t, field = q.get("type"), q.get("field")
-        if t == "flagsUnreliable":
-            err(f, f"quirks[{i}] flagsUnreliable is not honored in v1; the app refuses it whole"); continue
         if field is not None and field not in ALL_FIELDS:
             err(f, f"quirks[{i}].field unknown"); continue
         key = (t, q.get("scope") or field or "packet") if t == "endianness" else (t, field or "")
@@ -343,6 +349,12 @@ def quirk_matrix(f, quirks):
             only(set())
             if field not in ("remainingS","elapsedS"):
                 err(f, f"quirks[{i}] unflagged trailing field the decoder cannot honor")
+        elif t == "fieldWidth":
+            # One field is known to come in two sizes. Two bytes is the
+            # default and needs no quirk.
+            only({"width"}, {"width"})
+            if field != "resistance" or not is_int(q.get("width")) or q["width"] != 1:
+                err(f, f"quirks[{i}] fieldWidth is one byte resistance and nothing else")
         elif t in ("fieldNeverReports","zeroMeansAbsent"):
             only(set())
             if field not in SUPPRESSIBLE: err(f, f"quirks[{i}] suppresses a field the decoder cannot suppress")
@@ -354,11 +366,11 @@ def quirk_matrix(f, quirks):
                  {"offset","width","encoding","scale","packetFlags","packetLength"})
             if field not in OFFSET_FIELDS: err(f, f"quirks[{i}] fieldAtOffset field the decoder cannot place")
             if field == "heartRateBpm":
-                err(f, "heart rate from a claimed byte offset is refused in v1: a file does not invent a pulse")
+                err(f, "heart rate from a claimed byte offset is refused: a file does not invent a pulse")
             o, w = q.get("offset"), q.get("width")
             flags, length = q.get("packetFlags"), q.get("packetLength")
-            if not is_int(o) or not 2 <= o <= 64:
-                err(f, f"quirks[{i}] fieldAtOffset offset must be a whole byte, 2 to 64")
+            if not is_int(o) or not 3 <= o <= 64:
+                err(f, f"quirks[{i}] fieldAtOffset offset must be a whole byte, 3 to 64, after the flags")
             if not is_int(w) or not 1 <= w <= 4:
                 err(f, f"quirks[{i}] fieldAtOffset width must be 1 to 4")
             elif ENCODING_WIDTHS.get(q.get("encoding")) != w:
@@ -370,7 +382,7 @@ def quirk_matrix(f, quirks):
             if is_int(o) and is_int(w) and is_int(length) and o + w > length:
                 err(f, f"quirks[{i}] field runs past its own packetLength")
         elif t in QUIRKS:
-            err(f, f"quirks[{i}] {t} is not honored in v1")
+            err(f, f"quirks[{i}] {t} is not honored")
     for field, types in by_field.items():
         if "fieldAtOffset" in types and types & {"fieldScale","fieldOffset","fieldNeverReports"}:
             err(f, f"{field} is read at an offset and also rescaled, offset, or suppressed")
@@ -382,7 +394,7 @@ def strict_profile(f, p):
     closed(f, "profile", p, {"schemaVersion","id","name","machineType","manufacturer",
         "model","console","match","data","ranges","control","provenance","status"})
     if p.get("machineType") != "elliptical":
-        err(f, "only ellipticals in schema v1 as shipped; bikes and rowers need their own reviewed slice")
+        err(f, "only ellipticals so far; bikes and rowers need their own reviewed slice")
     if not is_int(p.get("schemaVersion")): err(f, "schemaVersion must be an integer")
     m = p.get("match") if isinstance(p.get("match"), dict) else {}
     closed(f, "match", m, {"advertisedNamePrefixes","manufacturerName","modelNumber",
@@ -414,7 +426,7 @@ def strict_profile(f, p):
                 err(f, f"match.featureBits.{k} must be 32-bit hex")
     d = p.get("data") if isinstance(p.get("data"), dict) else {}
     closed(f, "data", d, {"standard","quirks"}, {"standard"})
-    if d.get("standard") != "ftms-cross-trainer": err(f, "data.standard must be ftms-cross-trainer in v1")
+    if d.get("standard") != "ftms-cross-trainer": err(f, "data.standard must be ftms-cross-trainer")
     quirk_matrix(f, d.get("quirks") or [])
     r = p.get("ranges") if isinstance(p.get("ranges"), dict) else {}
     closed(f, "ranges", r, {"resistance","incline","speed","power","heartRate"})
@@ -492,23 +504,26 @@ def control_payload(spec, value):
 
 def decode_cross_trainer(b, quirks):
     """FTMS 0x2ACE decode under a profile's quirks, mirroring the app
-    decoder: extra byte unconditional (a mismatch is another layout,
-    refused whole), truncated packets refused whole, fieldScale is the
-    absolute multiplier, fieldOffset lands after, endianness per packet
-    or field, fieldAtOffset only on its calibrated flags and length,
-    suppressions last. Two decoders that disagree would let evidence
-    prove a reading the app never makes."""
+    decoder. The layout is the published one: 24 bits of flags, average
+    steps sharing a bit with steps per minute, and direction of movement
+    in bit 15 with no bytes of its own. Truncated packets are refused
+    whole, fieldScale is the absolute multiplier, fieldOffset lands
+    after, endianness per packet or field, fieldAtOffset only on its
+    calibrated flags and length, suppressions last. Two decoders that
+    disagree would let evidence prove a reading the app never makes."""
     quirks = [q for q in quirks if isinstance(q, dict)]
-    if len(b) < 2 or len(b) > 128: raise ValueError("packet size no console sends")
-    flags = struct.unpack_from("<H", b, 0)[0]; pos = 2
+    if len(b) < 3 or len(b) > 128: raise ValueError("packet size no console sends")
+    flags = int.from_bytes(b[:3], "little"); pos = 3
     extra = [q for q in quirks if q.get("type") == "extraByteAfterFlags"]
     if extra:
-        if len(b) <= 2 or b[2] != extra[0].get("value", 0):
+        if len(b) <= 3 or b[3] != extra[0].get("value", 0):
             raise ValueError("extra byte mismatch: not the layout described")
         pos += 1
     scales = {q["field"]: q["scale"] for q in quirks if q.get("type")=="fieldScale" and "field" in q and is_num(q.get("scale"))}
     offsets = {q["field"]: q["offset"] for q in quirks if q.get("type")=="fieldOffset" and "field" in q and is_num(q.get("offset"))}
     trailing = {q.get("field") for q in quirks if q.get("type")=="unflaggedTrailingField"}
+    level_bytes = 1 if any(q.get("type") == "fieldWidth" and q.get("field") == "resistance"
+                           and q.get("width") == 1 for q in quirks) else 2
     packet_big, field_big = False, {}
     for q in quirks:
         if q.get("type") != "endianness": continue
@@ -518,11 +533,11 @@ def decode_cross_trainer(b, quirks):
         else: packet_big = big
     has = lambda bit: bool(flags & (1 << bit))
     expected = pos
-    for bit, n in ((1,2),(2,3),(3,2),(4,2),(5,2),(6,4),(7,4),(8,2),(9,2),(10,2),(11,5),(12,1),(13,1)):
+    for bit, n in ((1,2),(2,3),(3,4),(4,2),(5,4),(6,4),(7,level_bytes),(8,2),(9,2),(10,5),(11,1),(12,1)):
         if has(bit): expected += n
     if not has(0): expected += 2
-    if has(14) or "elapsedS" in trailing: expected += 2
-    if has(15) or "remainingS" in trailing: expected += 2
+    if has(13) or "elapsedS" in trailing: expected += 2
+    if has(14) or "remainingS" in trailing: expected += 2
     if len(b) < expected: raise ValueError("packet truncated")
     out = {}
     def take(field, size, signed=False):
@@ -536,39 +551,44 @@ def decode_cross_trainer(b, quirks):
     if not has(0): out["speedKmh"] = scaled("speedKmh", take("speedKmh",2), 0.01)
     if has(1): out["avgSpeedKmh"] = scaled("avgSpeedKmh", take("avgSpeedKmh",2), 0.01)
     if has(2): out["distanceM"] = scaled("distanceM", take("distanceM",3), 1)
-    if has(3): out["stepsPerMin"] = scaled("stepsPerMin", take("stepsPerMin",2), 0.1)
-    if has(4): out["avgStepsPerMin"] = scaled("avgStepsPerMin", take("avgStepsPerMin",2), 0.1)
-    if has(5): out["strideCount"] = scaled("strideCount", take("strideCount",2), 1)
+    if has(3):
+        out["stepsPerMin"] = scaled("stepsPerMin", take("stepsPerMin",2), 1)
+        out["avgStepsPerMin"] = scaled("avgStepsPerMin", take("avgStepsPerMin",2), 1)
+    if has(4): out["strideCount"] = scaled("strideCount", take("strideCount",2), 0.1)
+    if has(5):
+        out["elevationGainM"] = scaled("elevationGainM", take("elevationGainM",2), 1)
+        take("elevationGainM",2)
     if has(6):
-        out["elevationGainM"] = scaled("elevationGainM", take("elevationGainM",2,True), 0.1)
-        take("elevationGainM",2,True)
-    if has(7):
         out["inclinePct"] = scaled("inclinePct", take("inclinePct",2,True), 0.1)
         out["rampAngleDeg"] = scaled("rampAngleDeg", take("rampAngleDeg",2,True), 0.1)
-    if has(8): out["resistance"] = scaled("resistance", take("resistance",2,True), 0.1)
-    if has(9): out["watts"] = scaled("watts", take("watts",2,True), 1)
-    if has(10): out["avgWatts"] = scaled("avgWatts", take("avgWatts",2,True), 1)
-    if has(11):
+    if has(7):
+        out["resistance"] = (scaled("resistance", take("resistance",1), 1) if level_bytes == 1
+                             else scaled("resistance", take("resistance",2,True), 0.1))
+    if has(8): out["watts"] = scaled("watts", take("watts",2,True), 1)
+    if has(9): out["avgWatts"] = scaled("avgWatts", take("avgWatts",2,True), 1)
+    if has(10):
         out["energyKcal"] = scaled("energyKcal", take("energyKcal",2), 1)
         take("energyKcal",2); pos += 1
-    if has(12):
+    if has(11):
         hr = b[pos]; pos += 1
         out["heartRateBpm"] = None if hr == 0 else hr
-    if has(13):
+    if has(12):
         out["mets"] = scaled("mets", b[pos], 0.1); pos += 1
-    if has(14) or "elapsedS" in trailing: out["elapsedS"] = take("elapsedS",2)
-    if has(15) or "remainingS" in trailing: out["remainingS"] = take("remainingS",2)
+    if has(13) or "elapsedS" in trailing: out["elapsedS"] = take("elapsedS",2)
+    if has(14) or "remainingS" in trailing: out["remainingS"] = take("remainingS",2)
     for q in quirks:
         if q.get("type") != "fieldAtOffset" or not q.get("field"): continue
-        field = q["field"]
-        if q.get("packetFlags") != flags or q.get("packetLength") != len(b):
+        field = {"cadenceRpm": "stepsPerMin"}.get(q["field"], q["field"])
+        # Direction of movement moves no bytes, so it is not the layout.
+        if not is_int(q.get("packetFlags")) or q["packetFlags"] & 0x7FFF != flags & 0x7FFF \
+                or q.get("packetLength") != len(b):
             out.pop(field, None); continue   # another layout: refused, not a neighbour
         o, w, enc = q["offset"], q["width"], str(q.get("encoding",""))
         raw = int.from_bytes(b[o:o+w], "big" if enc.endswith("be") else "little",
                              signed=enc.startswith("sint"))
         out[field] = raw * q.get("scale", 1) + q.get("additiveOffset", 0)
     for q in quirks:
-        field = q.get("field")
+        field = {"cadenceRpm": "stepsPerMin"}.get(q.get("field"), q.get("field"))
         if q.get("type") == "fieldNeverReports": out.pop(field, None)
         elif q.get("type") == "zeroMeansAbsent" and out.get(field) == 0: out.pop(field, None)
     return out
@@ -824,7 +844,7 @@ def build_index(entries, status, generation=1):
         # different list wearing the same number, and a kill switch
         # lifted by a list that cannot prove it is newer.
         "catalogGeneration": generation,
-        "profileSchemaVersions": sorted({p["schemaVersion"] for p, _, _ in entries}) or [1],
+        "profileSchemaVersions": sorted({p["schemaVersion"] for p, _, _ in entries}) or sorted(KNOWN_VERSIONS),
         "profiles": [{
             "id": p["id"], "name": p["name"], "machineType": p["machineType"],
             "manufacturer": p["manufacturer"], "model": p["model"],
